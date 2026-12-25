@@ -29,4 +29,5 @@ if res.returncode != 0:
 banner_src = ROOT / "assets" / "banner.jpg"
 if banner_src.is_file():
     shutil.copy2(banner_src, OUT / "banner.jpg")
+(OUT / "version.txt").write_text("0.4.0\n", encoding="utf-8")
 print("OK:", exe)

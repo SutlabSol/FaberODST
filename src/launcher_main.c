@@ -1,10 +1,13 @@
 /*
- * HALO 3: ODST (FaberODST) - FaberOnline Suite Placeholder Launcher (v0.1.0)
+ * HALO 3: ODST (FaberODST) - FaberOnline Suite Native PC Port Wrapper (v0.4.0)
  *
  * Enforces the FaberOnline Suite Exclusive Launch Gate (FABER_SUITE_GAMES_CONTRACT.md):
  *   - Must be launched by a live FaberOnline.exe (HALO_EXTERNAL_LAUNCHPAD=1 + valid PID).
  *   - Supports --check-gate (returns 78 standalone, 0 when launched from Suite).
- *   - Supports --smoke-test (validates gate, env vars, banner load, prints JSON summary, exits 0).
+ *   - Supports --smoke-test (validates gate, env vars, banner, engine exe, shader pack, Lite64 DLL, JSON summary).
+ *   - Supports --no-exec (opens launcher UI even when engine + disc assets are ready).
+ *   - Bridges FaberOnline identity, cosmetics, suite_hubs.ini, 1,000 G sync & [Alt+F1] Hub overlay
+ *     into the native 64-bit Vulkan Halo 3: ODST engine (odst_probe.exe, summers-aaron/halo-3-odst).
  */
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -26,17 +29,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define APP_DIR_NAME   "FaberODST"
-#define APP_SLUG       "faberodst"
-#define APP_TITLE      "HALO 3: ODST"
-#define APP_SUBTITLE   "FaberODST Suite Placeholder Launcher"
-#define APP_GAME_ID    4
-#define APP_XBOX_EXE   "default.xex"
-#define APP_XBOX_SUB   "halo3_odst_xbox360"
-#define APP_MCC_REL    "halo3odst\\maps"
-#define APP_UPSTREAM   "Clean-room ReXGlue X360 recomp or future OpenODST (license-verified)"
-#define APP_FEATURES   "Target: Campaign + Firefight, VISR 4K/high-FPS, Steam MCC + X360 ISO, game_id=4, CGNAT FaberTunnel"
-#define APP_ACCENT     ((COLORREF)0x0030C4F5)
+#define APP_DIR_NAME     "FaberODST"
+#define APP_SLUG         "faberodst"
+#define APP_TITLE        "HALO 3: ODST"
+#define APP_SUBTITLE     "FaberODST - Native Halo 3: ODST PC Port (Vulkan)"
+#define APP_VERSION      "0.4.0"
+#define APP_ENGINE_NAME  "odst-native-vulkan"
+#define APP_ENGINE_EXE   "odst_probe.exe"
+#define APP_SHADER_PACK  "odst_shaders_performance.pack"
+#define APP_XENOS_PACK   "odst_shaders_xenos.pack"
+#define APP_GAME_ID      4
+#define APP_XBOX_EXE     "default.xex"
+#define APP_XBOX_SUB     "halo3_odst_xbox360"
+#define APP_MCC_REL      "halo3odst\\maps"
+#define APP_UPSTREAM     "summers-aaron/halo-3-odst (v0.3.3, native x64 C++ Vulkan decomp, isolated)"
+#define APP_FEATURES     "4K/high-FPS Vulkan, Campaign + Firefight, VISR, 1,000G sync, [Alt+F1] Hub overlay"
+#define APP_ACCENT       ((COLORREF)0x0030C4F5)
 
 #define IDC_BTN_TEST_CGNAT 1001
 #define IDC_BTN_RETURN_HUB 1002
@@ -52,10 +60,29 @@ struct app_state
 	char data_dir[640];
 	char xbox_dir[640];
 	char mcc_dir[640];
+	char saves_dir[640];
 	char relay_addr[160];
 	char api_url[256];
 	int xbox_maps;
 	int mcc_maps;
+	int engine_exe_ready;
+	int shader_pack_ready;
+	int xenos_pack_ready;
+	int xbox360_mode;
+	char x360_res[16];
+	int lite64_ready;
+	int xbox_xex_ready;
+	char engine_exe_path[700];
+	char shader_pack_path[700];
+	char xenos_pack_path[700];
+	char game_data_dir[700];
+	char faber_gamertag[40];
+	char engine_gamertag[16];
+	char player_id[40];
+	char xuid_hex[20];
+	char identity_file[640];
+	char cosmetics_file[640];
+	char hubs_file[640];
 	char cgnat_status[192];
 	HWND hwnd;
 };
@@ -69,6 +96,14 @@ static int env_get(const char *name, char *out, size_t cap)
 	out[0] = '\0';
 	n = GetEnvironmentVariableA(name, out, (DWORD)cap);
 	return (n > 0 && n < cap) ? 1 : 0;
+}
+
+static int file_exists_a(const char *path)
+{
+	DWORD attr;
+	if (!path || !path[0]) return 0;
+	attr = GetFileAttributesA(path);
+	return (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY)) ? 1 : 0;
 }
 
 static int check_suite_launch_gate(DWORD *out_pid)
@@ -127,6 +162,179 @@ static void get_exe_dir(char *out, size_t cap)
 	sl = strrchr(full, '\\');
 	if (sl) *sl = '\0';
 	snprintf(out, cap, "%s", full);
+}
+
+static void resolve_sibling_file(const char *base_file, const char *sibling_name, char *out, size_t cap)
+{
+	const char *sl_bs, *sl_fs, *sl;
+	size_t dlen;
+	if (!out || cap == 0) return;
+	out[0] = '\0';
+	if (!base_file || !base_file[0] || !sibling_name || !sibling_name[0]) return;
+	sl_bs = strrchr(base_file, '\\');
+	sl_fs = strrchr(base_file, '/');
+	sl = sl_bs;
+	if (sl_fs && (!sl || sl_fs > sl)) sl = sl_fs;
+	if (!sl) return;
+	dlen = (size_t)(sl - base_file);
+	if (dlen + 1 + strlen(sibling_name) + 1 >= cap) return;
+	memcpy(out, base_file, dlen);
+	out[dlen] = '\\';
+	snprintf(out + dlen + 1, cap - dlen - 1, "%s", sibling_name);
+}
+
+static void sanitize_gamertag(const char *src, char *out, size_t cap)
+{
+	size_t oi = 0, i;
+	if (!out || cap == 0) return;
+	out[0] = '\0';
+	if (src)
+	{
+		for (i = 0; src[i] && oi + 1 < cap && oi < 15; i++)
+		{
+			unsigned char c = (unsigned char)src[i];
+			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+				(c >= '0' && c <= '9') || (c == ' ' && oi > 0))
+			{
+				out[oi++] = (char)c;
+			}
+		}
+		while (oi > 0 && out[oi - 1] == ' ') oi--;
+	}
+	if (oi == 0)
+	{
+		snprintf(out, cap, "Rookie");
+		return;
+	}
+	out[oi] = '\0';
+}
+
+static void derive_xuid_from_player_id(const char *player_id, char out_hex[20])
+{
+	unsigned long long h = 0xCBF29CE484222325ULL;
+	size_t i;
+	if (!out_hex) return;
+	out_hex[0] = '\0';
+	if (!player_id || !player_id[0]) return;
+	for (i = 0; player_id[i]; i++)
+	{
+		unsigned char c = (unsigned char)player_id[i];
+		if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
+		h ^= (unsigned long long)c;
+		h *= 0x100000001B3ULL;
+	}
+	h = 0x0009000000000000ULL | (h & 0x0000FFFFFFFFFFFFULL);
+	snprintf(out_hex, 20, "%016llX", h);
+}
+
+static void load_faber_bridge_env(void)
+{
+	FILE *fp;
+	char line[256];
+	size_t i, n;
+
+	env_get("HALO_FABER_GAMERTAG", g_st.faber_gamertag, sizeof(g_st.faber_gamertag));
+	env_get("HALO_FABER_IDENTITY_FILE", g_st.identity_file, sizeof(g_st.identity_file));
+	env_get("HALO_FABER_COSMETICS_FILE", g_st.cosmetics_file, sizeof(g_st.cosmetics_file));
+	env_get("HALO_FABER_HUBS_FILE", g_st.hubs_file, sizeof(g_st.hubs_file));
+
+	if (g_st.identity_file[0])
+	{
+		fp = fopen(g_st.identity_file, "r");
+		if (fp)
+		{
+			if (fgets(line, (int)sizeof(line), fp))
+			{
+				char *colon = strchr(line, ':');
+				if (colon) *colon = '\0';
+				n = strlen(line);
+				while (n > 0 && (line[n - 1] == '\r' || line[n - 1] == '\n' || line[n - 1] == ' ' || line[n - 1] == '\t'))
+					line[--n] = '\0';
+				for (i = 0; line[i] && i + 1 < sizeof(g_st.player_id); i++)
+				{
+					unsigned char c = (unsigned char)line[i];
+					if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
+					g_st.player_id[i] = (char)c;
+				}
+				g_st.player_id[i] = '\0';
+			}
+			fclose(fp);
+		}
+		if (!g_st.cosmetics_file[0])
+			resolve_sibling_file(g_st.identity_file, "faberce_cosmetics.txt", g_st.cosmetics_file, sizeof(g_st.cosmetics_file));
+		if (!g_st.hubs_file[0])
+			resolve_sibling_file(g_st.identity_file, "suite_hubs.ini", g_st.hubs_file, sizeof(g_st.hubs_file));
+	}
+
+	if (g_st.player_id[0])
+		derive_xuid_from_player_id(g_st.player_id, g_st.xuid_hex);
+	if (g_st.faber_gamertag[0])
+		sanitize_gamertag(g_st.faber_gamertag, g_st.engine_gamertag, sizeof(g_st.engine_gamertag));
+}
+
+static int check_lite64_present(const char *exe_dir)
+{
+	char local_app[512], path[700];
+	if (env_get("LOCALAPPDATA", local_app, sizeof(local_app)))
+	{
+		snprintf(path, sizeof(path), "%s\\FaberOnline\\runtime\\FaberOnlineLite64.dll", local_app);
+		if (file_exists_a(path))
+			return 1;
+	}
+	snprintf(path, sizeof(path), "%s\\FaberOnlineLite64.dll", exe_dir);
+	return file_exists_a(path);
+}
+
+static void resolve_engine_paths(const char *exe_dir)
+{
+	char cand[700], xex[760], maps_dir[760];
+	snprintf(g_st.engine_exe_path, sizeof(g_st.engine_exe_path), "%s\\" APP_ENGINE_EXE, exe_dir);
+	g_st.engine_exe_ready = file_exists_a(g_st.engine_exe_path);
+
+	snprintf(g_st.shader_pack_path, sizeof(g_st.shader_pack_path), "%s\\" APP_SHADER_PACK, exe_dir);
+	g_st.shader_pack_ready = file_exists_a(g_st.shader_pack_path);
+
+	g_st.lite64_ready = check_lite64_present(exe_dir);
+
+	if (!env_get("HALO_FABER_SAVES_DIR", g_st.saves_dir, sizeof(g_st.saves_dir)))
+		snprintf(g_st.saves_dir, sizeof(g_st.saves_dir), "%s\\saves", exe_dir);
+	CreateDirectoryA(g_st.saves_dir, NULL);
+	if (g_st.xbox360_mode)
+	{
+		char xdir[700];
+		snprintf(xdir, sizeof(xdir), "%s\\xbox360", g_st.saves_dir);
+		CreateDirectoryA(xdir, NULL);
+		snprintf(g_st.saves_dir, sizeof(g_st.saves_dir), "%s", xdir);
+		snprintf(g_st.xenos_pack_path, sizeof(g_st.xenos_pack_path), "%s\\" APP_XENOS_PACK, g_st.saves_dir);
+		g_st.xenos_pack_ready = file_exists_a(g_st.xenos_pack_path);
+	}
+	else
+	{
+		snprintf(g_st.xenos_pack_path, sizeof(g_st.xenos_pack_path), "%s\\xbox360\\" APP_XENOS_PACK, g_st.saves_dir);
+		g_st.xenos_pack_ready = file_exists_a(g_st.xenos_pack_path);
+	}
+
+	g_st.game_data_dir[0] = '\0';
+	{
+		const char *cands[3];
+		int ci;
+		snprintf(cand, sizeof(cand), "%s\\..\\..\\GAME MAPS\\" APP_XBOX_SUB, exe_dir);
+		cands[0] = g_st.xbox_dir;
+		cands[1] = g_st.data_dir;
+		cands[2] = cand;
+		for (ci = 0; ci < 3; ci++)
+		{
+			if (!cands[ci] || !cands[ci][0]) continue;
+			snprintf(xex, sizeof(xex), "%s\\" APP_XBOX_EXE, cands[ci]);
+			snprintf(maps_dir, sizeof(maps_dir), "%s\\maps", cands[ci]);
+			if (file_exists_a(xex) || count_maps_in(maps_dir) > 0)
+			{
+				snprintf(g_st.game_data_dir, sizeof(g_st.game_data_dir), "%s", cands[ci]);
+				break;
+			}
+		}
+	}
+	g_st.xbox_xex_ready = g_st.game_data_dir[0] ? 1 : 0;
 }
 
 static void load_banner_wic(void)
@@ -310,6 +518,177 @@ static void probe_cgnat_relay(void)
 			"Relay OK! Mapped %s:%u (Cone CGNAT / Hole-Punch Ready).", ip_a, (unsigned)pub_a);
 }
 
+static int ensure_xenos_shader_pack(const char *exe_dir)
+{
+	char xex2pe_exe[700], sp_exe[700], xex_in[760], pe_out[760], maps_dir[760], work_dir[760];
+	char cmd[2200];
+	STARTUPINFOA si;
+	PROCESS_INFORMATION pi;
+	DWORD ec = 1;
+
+	if (!g_st.xbox360_mode)
+		return 0;
+	if (file_exists_a(g_st.xenos_pack_path))
+	{
+		g_st.xenos_pack_ready = 1;
+		return 1;
+	}
+	snprintf(xex2pe_exe, sizeof(xex2pe_exe), "%s\\xex2pe.exe", exe_dir);
+	snprintf(sp_exe, sizeof(sp_exe), "%s\\shaderpack.exe", exe_dir);
+	snprintf(xex_in, sizeof(xex_in), "%s\\" APP_XBOX_EXE, g_st.game_data_dir);
+	snprintf(maps_dir, sizeof(maps_dir), "%s\\maps", g_st.game_data_dir);
+	if (!file_exists_a(xex2pe_exe) || !file_exists_a(sp_exe) || !file_exists_a(xex_in))
+		return 0;
+
+	snprintf(work_dir, sizeof(work_dir), "%s\\xenos_work", g_st.saves_dir);
+	CreateDirectoryA(work_dir, NULL);
+	snprintf(pe_out, sizeof(pe_out), "%s\\default.pe", work_dir);
+
+	if (!file_exists_a(pe_out))
+	{
+		memset(&si, 0, sizeof(si)); si.cb = sizeof(si);
+		memset(&pi, 0, sizeof(pi));
+		snprintf(cmd, sizeof(cmd), "\"%s\" \"%s\" \"%s\"", xex2pe_exe, xex_in, pe_out);
+		if (!CreateProcessA(xex2pe_exe, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, exe_dir, &si, &pi))
+			return 0;
+		WaitForSingleObject(pi.hProcess, 120000);
+		GetExitCodeProcess(pi.hProcess, &ec);
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+		if (ec != 0 || !file_exists_a(pe_out))
+			return 0;
+	}
+
+	memset(&si, 0, sizeof(si)); si.cb = sizeof(si);
+	memset(&pi, 0, sizeof(pi));
+	snprintf(cmd, sizeof(cmd), "\"%s\" --all --maps-dir \"%s\" --executable \"%s\" --work \"%s\" --out \"%s\" --xenos --xenos-abi 5",
+		sp_exe, maps_dir, pe_out, work_dir, g_st.xenos_pack_path);
+	if (!CreateProcessA(sp_exe, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, exe_dir, &si, &pi))
+		return 0;
+	WaitForSingleObject(pi.hProcess, 300000);
+	GetExitCodeProcess(pi.hProcess, &ec);
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+	g_st.xenos_pack_ready = (ec == 0 && file_exists_a(g_st.xenos_pack_path)) ? 1 : 0;
+	return g_st.xenos_pack_ready;
+}
+
+static int launch_real_engine(const char *exe_dir)
+{
+	char cmdline[1024], tmp[64];
+	char profiles_dir[700], config_path[700], live_acct[700];
+	char logs_dir[700], log_path[760];
+	SECURITY_ATTRIBUTES sa;
+	HANDLE hlog = INVALID_HANDLE_VALUE;
+	STARTUPINFOA si;
+	PROCESS_INFORMATION pi;
+	DWORD exit_code = 0;
+	BOOL inherit = FALSE;
+	DWORD cflags = 0;
+
+	CreateDirectoryA(g_st.saves_dir, NULL);
+	snprintf(profiles_dir, sizeof(profiles_dir), "%s\\profiles", g_st.saves_dir);
+	CreateDirectoryA(profiles_dir, NULL);
+	snprintf(config_path, sizeof(config_path), "%s\\halo3_odst.ini", g_st.saves_dir);
+	snprintf(live_acct, sizeof(live_acct), "%s\\live_account.json", g_st.saves_dir);
+	snprintf(logs_dir, sizeof(logs_dir), "%s\\logs", exe_dir);
+	CreateDirectoryA(logs_dir, NULL);
+	snprintf(log_path, sizeof(log_path), "%s\\odst.log", logs_dir);
+
+	if (!env_get("ODST_PROFILE_NAME", tmp, sizeof(tmp)) && g_st.engine_gamertag[0])
+		SetEnvironmentVariableA("ODST_PROFILE_NAME", g_st.engine_gamertag);
+	if (!env_get("ODST_GAMERTAG", tmp, sizeof(tmp)) && g_st.engine_gamertag[0])
+		SetEnvironmentVariableA("ODST_GAMERTAG", g_st.engine_gamertag);
+	SetEnvironmentVariableA("ODST_DISC", g_st.game_data_dir);
+	SetEnvironmentVariableA("ODST_DATA", g_st.saves_dir);
+	SetEnvironmentVariableA("ODST_CONFIG", config_path);
+	SetEnvironmentVariableA("ODST_PROFILES", profiles_dir);
+	if (!env_get("ODST_LIVE_ACCOUNT", tmp, sizeof(tmp)))
+		SetEnvironmentVariableA("ODST_LIVE_ACCOUNT", live_acct);
+	if (!env_get("ODST_VULKAN", tmp, sizeof(tmp)))
+		SetEnvironmentVariableA("ODST_VULKAN", "1");
+	if (!env_get("ODST_WINDOW", tmp, sizeof(tmp)))
+		SetEnvironmentVariableA("ODST_WINDOW", "1");
+	if (g_st.xbox360_mode)
+	{
+		ensure_xenos_shader_pack(exe_dir);
+		SetEnvironmentVariableA("ODST_FPS", "30");
+		SetEnvironmentVariableA("ODST_INTERPOLATE", "0");
+		SetEnvironmentVariableA("ODST_VSYNC", "1");
+		SetEnvironmentVariableA("ODST_HD_TEXT", "0");
+		SetEnvironmentVariableA("ODST_DRAW_DISTANCE", "1");
+		SetEnvironmentVariableA("ODST_ANISOTROPY", "0");
+		SetEnvironmentVariableA("ODST_AA", "off");
+		SetEnvironmentVariableA("ODST_SHADOW_RES", "512");
+		SetEnvironmentVariableA("ODST_SPLITSCREEN_QUALITY", "0");
+		SetEnvironmentVariableA("ODST_SPLITSCREEN_SYMMETRIC_HUD", "0");
+		SetEnvironmentVariableA("ODST_CONTROLLER_RUMBLE", "1");
+		SetEnvironmentVariableA("ODST_LAN", "1");
+		SetEnvironmentVariableA("ODST_LIVE_SERVER", "");
+		SetEnvironmentVariableA("ODST_XBOX360_PURE", "1");
+		if (strcmp(g_st.x360_res, "hd") == 0)
+		{
+			SetEnvironmentVariableA("ODST_RENDER_WIDTH", NULL);
+			SetEnvironmentVariableA("ODST_RENDER_HEIGHT", NULL);
+		}
+		else
+		{
+			SetEnvironmentVariableA("ODST_RENDER_WIDTH", "1152");
+			SetEnvironmentVariableA("ODST_RENDER_HEIGHT", "640");
+		}
+		if (g_st.xenos_pack_ready)
+			SetEnvironmentVariableA("ODST_SHADER_PACK", g_st.xenos_pack_path);
+		else if (g_st.shader_pack_ready)
+			SetEnvironmentVariableA("ODST_SHADER_PACK", g_st.shader_pack_path);
+	}
+	else if (g_st.shader_pack_ready)
+	{
+		SetEnvironmentVariableA("ODST_SHADER_PACK", g_st.shader_pack_path);
+	}
+	SetEnvironmentVariableA("HALO_DISABLE_SELF_UPDATE", "1");
+	if (!env_get("ODST_LIVE_SERVER", tmp, sizeof(tmp)))
+		SetEnvironmentVariableA("ODST_LIVE_SERVER", "");
+	if (g_st.relay_addr[0])
+		SetEnvironmentVariableA("HALO_FABER_RELAY_ADDR", g_st.relay_addr);
+	if (g_st.cosmetics_file[0])
+		SetEnvironmentVariableA("HALO_FABER_COSMETICS_FILE", g_st.cosmetics_file);
+	if (g_st.hubs_file[0])
+		SetEnvironmentVariableA("HALO_FABER_HUBS_FILE", g_st.hubs_file);
+	SetEnvironmentVariableA("HALO_FABER_API_URL", g_st.api_url[0] ? g_st.api_url : "https://halostats.cc");
+
+	memset(&sa, 0, sizeof(sa));
+	sa.nLength = sizeof(sa);
+	sa.bInheritHandle = TRUE;
+	hlog = CreateFileA(log_path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+		&sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+
+	memset(&si, 0, sizeof(si));
+	si.cb = sizeof(si);
+	if (hlog != INVALID_HANDLE_VALUE)
+	{
+		si.dwFlags = STARTF_USESTDHANDLES;
+		si.hStdOutput = hlog;
+		si.hStdError = hlog;
+		si.hStdInput = INVALID_HANDLE_VALUE;
+		inherit = TRUE;
+		cflags = CREATE_NO_WINDOW;
+	}
+	memset(&pi, 0, sizeof(pi));
+	snprintf(cmdline, sizeof(cmdline), "\"%s\"", g_st.engine_exe_path);
+	if (!CreateProcessA(g_st.engine_exe_path, cmdline, NULL, NULL, inherit, cflags, NULL, exe_dir, &si, &pi))
+	{
+		DWORD err = GetLastError();
+		if (hlog != INVALID_HANDLE_VALUE) CloseHandle(hlog);
+		return (int)err;
+	}
+	WaitForSingleObject(pi.hProcess, INFINITE);
+	GetExitCodeProcess(pi.hProcess, &exit_code);
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+	if (hlog != INVALID_HANDLE_VALUE) CloseHandle(hlog);
+	return (int)exit_code;
+}
+
 static void launch_parent_faberonline(void)
 {
 	char exe_dir[640], parent[700], args[128];
@@ -398,33 +777,38 @@ static void paint_window(HWND hwnd)
 
 	SelectObject(hdc, f_sub);
 	SetTextColor(hdc, APP_ACCENT);
-	snprintf(line, sizeof(line), "%s   |   v0.1.0-placeholder   |   Master game_id=%d", APP_SUBTITLE, APP_GAME_ID);
+	snprintf(line, sizeof(line), "%s   |   v" APP_VERSION "   |   Master game_id=%d", APP_SUBTITLE, APP_GAME_ID);
 	TextOutA(hdc, 26, banner_h - 36, line, (int)strlen(line));
 
 	draw_card_box(hdc, 24, banner_h + 20, w - 48, 92, RGB(16, 24, 42), RGB(48, 72, 108));
 	SelectObject(hdc, f_sec);
 	SetTextColor(hdc, APP_ACCENT);
-	TextOutA(hdc, 40, banner_h + 32, "CONTENT STATUS (DUAL XBOX ISO + STEAM MCC)", 42);
+	TextOutA(hdc, 40, banner_h + 32, "ENGINE, SHADERS & CONTENT STATUS", 32);
 	SelectObject(hdc, f_body);
 	SetTextColor(hdc, RGB(226, 236, 248));
-	snprintf(line, sizeof(line), "Active Source: %s   |   Xbox/360 (%s): %d .map   |   Steam MCC (%s): %d .map",
-		g_st.content_source[0] ? g_st.content_source : "none",
-		APP_XBOX_EXE, g_st.xbox_maps, APP_MCC_REL, g_st.mcc_maps);
+	snprintf(line, sizeof(line), "Engine: %s   |   Shaders: %s   |   Lite64: %s   |   Xbox 360 Disc: %s (%d .map)",
+		g_st.engine_exe_ready ? "READY" : "MISSING",
+		g_st.shader_pack_ready ? "READY" : "MISSING",
+		g_st.lite64_ready ? "READY" : "MISSING",
+		g_st.xbox_xex_ready ? "READY" : "IMPORT NEEDED",
+		g_st.xbox_maps);
 	TextOutA(hdc, 40, banner_h + 56, line, (int)strlen(line));
 	SetTextColor(hdc, RGB(148, 174, 206));
-	snprintf(line, sizeof(line), "Data Dir: %s", g_st.data_dir[0] ? g_st.data_dir : "(Import ISO or link Steam MCC inside FaberOnline)");
+	snprintf(line, sizeof(line), "Identity: %s   |   Data Dir: %s",
+		g_st.faber_gamertag[0] ? g_st.faber_gamertag : "Offline",
+		g_st.game_data_dir[0] ? g_st.game_data_dir : "(Import Xbox 360 Halo 3: ODST ISO inside FaberOnline)");
 	TextOutA(hdc, 40, banner_h + 80, line, (int)strlen(line));
 
 	draw_card_box(hdc, 24, banner_h + 124, w - 48, 106, RGB(16, 24, 42), RGB(48, 72, 108));
 	SelectObject(hdc, f_sec);
 	SetTextColor(hdc, APP_ACCENT);
-	TextOutA(hdc, 40, banner_h + 136, "CGNAT FABERTUNNEL & UPSTREAM ENGINE SLOT", 40);
+	TextOutA(hdc, 40, banner_h + 136, "FABERONLINE BRIDGE & CGNAT RELAY", 32);
 	SelectObject(hdc, f_body);
 	SetTextColor(hdc, RGB(226, 236, 248));
 	snprintf(line, sizeof(line), "NAT / Relay: %s", g_st.cgnat_status);
 	TextOutA(hdc, 40, banner_h + 160, line, (int)strlen(line));
 	SetTextColor(hdc, RGB(148, 174, 206));
-	snprintf(line, sizeof(line), "Upstream Slot: %s", APP_UPSTREAM);
+	snprintf(line, sizeof(line), "Upstream: %s", APP_UPSTREAM);
 	TextOutA(hdc, 40, banner_h + 184, line, (int)strlen(line));
 	snprintf(line, sizeof(line), "%s", APP_FEATURES);
 	TextOutA(hdc, 40, banner_h + 205, line, (int)strlen(line));
@@ -457,7 +841,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		}
 		else if (LOWORD(wp) == IDC_BTN_OPEN_MAPS)
 		{
-			const char *d = g_st.data_dir[0] ? g_st.data_dir : g_st.xbox_dir;
+			const char *d = g_st.game_data_dir[0] ? g_st.game_data_dir : (g_st.data_dir[0] ? g_st.data_dir : g_st.xbox_dir);
 			if (d[0]) ShellExecuteA(NULL, "open", d, NULL, NULL, SW_SHOWNORMAL);
 		}
 		else if (LOWORD(wp) == IDC_BTN_RETURN_HUB)
@@ -478,9 +862,11 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 int main(int argc, char **argv)
 {
 	DWORD parent_pid = 0;
-	int check_gate = 0, smoke_test = 0, i;
+	int check_gate = 0, smoke_test = 0, no_exec = 0, i;
+	int cli_xbox360 = 0;
+	char cli_x360_res[16] = "";
 	int gate_ok;
-	char xbox_maps_dir[700];
+	char exe_dir[640], xbox_maps_dir[700];
 	WNDCLASSA wc;
 	MSG msg;
 
@@ -488,6 +874,13 @@ int main(int argc, char **argv)
 	{
 		if (strcmp(argv[i], "--check-gate") == 0) check_gate = 1;
 		else if (strcmp(argv[i], "--smoke-test") == 0) smoke_test = 1;
+		else if (strcmp(argv[i], "--no-exec") == 0) no_exec = 1;
+		else if (strcmp(argv[i], "--xbox360") == 0) cli_xbox360 = 1;
+		else if (strncmp(argv[i], "--x360-res=", 11) == 0)
+		{
+			if (_stricmp(argv[i] + 11, "hd") == 0) snprintf(cli_x360_res, sizeof(cli_x360_res), "hd");
+			else snprintf(cli_x360_res, sizeof(cli_x360_res), "640p");
+		}
 	}
 
 	gate_ok = check_suite_launch_gate(&parent_pid);
@@ -503,41 +896,71 @@ int main(int argc, char **argv)
 	}
 	if (check_gate)
 	{
-		printf("GATE_OK app=%s parent_pid=%lu game_id=%d\n", APP_DIR_NAME, (unsigned long)parent_pid, APP_GAME_ID);
+		printf("GATE_OK app=%s parent_pid=%lu game_id=%d version=%s\n", APP_DIR_NAME, (unsigned long)parent_pid, APP_GAME_ID, APP_VERSION);
 		return 0;
 	}
 
 	memset(&g_st, 0, sizeof(g_st));
+	snprintf(g_st.x360_res, sizeof(g_st.x360_res), "640p");
+	{
+		char xm[16], xr[16];
+		if (env_get("HALO_XBOX360_MODE", xm, sizeof(xm)) && (strcmp(xm, "1") == 0 || _stricmp(xm, "true") == 0))
+			g_st.xbox360_mode = 1;
+		if (env_get("HALO_XBOX360_RES", xr, sizeof(xr)) && _stricmp(xr, "hd") == 0)
+			snprintf(g_st.x360_res, sizeof(g_st.x360_res), "hd");
+	}
+	if (cli_xbox360) g_st.xbox360_mode = 1;
+	if (cli_x360_res[0]) snprintf(g_st.x360_res, sizeof(g_st.x360_res), "%s", cli_x360_res);
 	env_get("HALO_FABER_CONTENT_SOURCE", g_st.content_source, sizeof(g_st.content_source));
 	env_get("HALO_FABER_DATA_DIR", g_st.data_dir, sizeof(g_st.data_dir));
 	env_get("HALO_FABER_XBOX_DIR", g_st.xbox_dir, sizeof(g_st.xbox_dir));
 	env_get("HALO_FABER_MCC_DIR", g_st.mcc_dir, sizeof(g_st.mcc_dir));
 	env_get("HALO_FABER_RELAY_ADDR", g_st.relay_addr, sizeof(g_st.relay_addr));
 	env_get("HALO_FABER_API_URL", g_st.api_url, sizeof(g_st.api_url));
+	load_faber_bridge_env();
 	snprintf(g_st.cgnat_status, sizeof(g_st.cgnat_status),
 		"Ready (relay=%s). Click TEST CGNAT / RELAY to probe.", g_st.relay_addr[0] ? g_st.relay_addr : "127.0.0.1:47800");
 
-	snprintf(xbox_maps_dir, sizeof(xbox_maps_dir), "%s\\maps", g_st.xbox_dir);
+	get_exe_dir(exe_dir, sizeof(exe_dir));
+	resolve_engine_paths(exe_dir);
+	snprintf(xbox_maps_dir, sizeof(xbox_maps_dir), "%s\\maps", g_st.game_data_dir[0] ? g_st.game_data_dir : g_st.xbox_dir);
 	g_st.xbox_maps = count_maps_in(xbox_maps_dir);
 	g_st.mcc_maps = count_maps_in(g_st.mcc_dir);
 	load_banner_wic();
 
 	if (smoke_test)
 	{
-		printf("{\"ok\":true,\"app\":\"%s\",\"slug\":\"%s\",\"game_id\":%d,\"parent_pid\":%lu,\"banner_loaded\":%s,\"banner_w\":%d,\"banner_h\":%d,\"source\":\"%s\",\"xbox_maps\":%d,\"mcc_maps\":%d}\n",
-			APP_DIR_NAME, APP_SLUG, APP_GAME_ID, (unsigned long)parent_pid,
+		printf("{\"ok\":true,\"app\":\"%s\",\"slug\":\"%s\",\"version\":\"%s\",\"engine\":\"%s\",\"game_id\":%d,\"parent_pid\":%lu,\"banner_loaded\":%s,\"banner_w\":%d,\"banner_h\":%d,\"source\":\"%s\",\"engine_exe_ready\":%s,\"shader_pack_ready\":%s,\"xenos_pack_ready\":%s,\"xbox360_mode\":%s,\"x360_res\":\"%s\",\"lite64_ready\":%s,\"xbox_xex_ready\":%s,\"xbox_maps\":%d,\"mcc_maps\":%d,\"gamertag\":\"%s\",\"identity_linked\":%s}\n",
+			APP_DIR_NAME, APP_SLUG, APP_VERSION, APP_ENGINE_NAME, APP_GAME_ID, (unsigned long)parent_pid,
 			g_st.banner_bmp ? "true" : "false", g_st.banner_w, g_st.banner_h,
 			g_st.content_source[0] ? g_st.content_source : "none",
-			g_st.xbox_maps, g_st.mcc_maps);
+			g_st.engine_exe_ready ? "true" : "false",
+			g_st.shader_pack_ready ? "true" : "false",
+			g_st.xenos_pack_ready ? "true" : "false",
+			g_st.xbox360_mode ? "true" : "false",
+			g_st.x360_res,
+			g_st.lite64_ready ? "true" : "false",
+			g_st.xbox_xex_ready ? "true" : "false",
+			g_st.xbox_maps, g_st.mcc_maps,
+			g_st.faber_gamertag,
+			(g_st.player_id[0] && g_st.xuid_hex[0]) ? "true" : "false");
 		if (g_st.banner_bmp) DeleteObject(g_st.banner_bmp);
 		if (g_st.com_ok) CoUninitialize();
 		return 0;
 	}
 
+	if (!no_exec && g_st.engine_exe_ready && g_st.xbox_xex_ready)
+	{
+		int rc = launch_real_engine(exe_dir);
+		if (g_st.banner_bmp) DeleteObject(g_st.banner_bmp);
+		if (g_st.com_ok) CoUninitialize();
+		return rc;
+	}
+
 	memset(&wc, 0, sizeof(wc));
 	wc.lpfnWndProc = wnd_proc;
 	wc.hInstance = GetModuleHandleA(NULL);
-	wc.lpszClassName = "FaberPlaceholderWnd_" APP_SLUG;
+	wc.lpszClassName = "FaberLauncherWnd_" APP_SLUG;
 	wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
 	wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
 	RegisterClassA(&wc);

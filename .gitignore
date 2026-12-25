@@ -1,4 +1,29 @@
+# Build outputs & binaries
 build/
+out/
+dist/
+saves/
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
 *.obj
 *.o
-*.pdb
+*.pack
+
+# Third-party checkouts & generated code (never commit)
+external/
+generated/
+
+# Extracted game files & copyrighted assets (NEVER commit)
+*.iso
+*.xex
+*.map
+*.xbe
+*.bik
+*.wma
+*.fsb
+*.bank
+assets/game_data/
+game_data/
