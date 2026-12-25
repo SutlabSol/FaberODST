@@ -1,5 +1,5 @@
 /*
- * HALO 3: ODST (FaberODST) - FaberOnline Suite Native PC Port Wrapper (v0.4.0)
+ * HALO 3: ODST (FaberODST) - FaberOnline Suite Native PC Port Wrapper (v0.4.1)
  *
  * Enforces the FaberOnline Suite Exclusive Launch Gate (FABER_SUITE_GAMES_CONTRACT.md):
  *   - Must be launched by a live FaberOnline.exe (HALO_EXTERNAL_LAUNCHPAD=1 + valid PID).
@@ -33,7 +33,7 @@
 #define APP_SLUG         "faberodst"
 #define APP_TITLE        "HALO 3: ODST"
 #define APP_SUBTITLE     "FaberODST - Native Halo 3: ODST PC Port (Vulkan)"
-#define APP_VERSION      "0.4.0"
+#define APP_VERSION      "0.4.1"
 #define APP_ENGINE_NAME  "odst-native-vulkan"
 #define APP_ENGINE_EXE   "odst_probe.exe"
 #define APP_SHADER_PACK  "odst_shaders_performance.pack"
