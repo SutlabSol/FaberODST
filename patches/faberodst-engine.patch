@@ -141,7 +141,7 @@ index a109077..2b79158 100644
  
  struct s_achievements_exit_flush_registration {
 diff --git a/port/probe/extra/guide_ingame_ui.cpp b/port/probe/extra/guide_ingame_ui.cpp
-index 2dd7074..bcf6fe7 100644
+index 2dd7074..70ae614 100644
 --- a/port/probe/extra/guide_ingame_ui.cpp
 +++ b/port/probe/extra/guide_ingame_ui.cpp
 @@ -39,9 +39,12 @@
@@ -170,20 +170,21 @@ index 2dd7074..bcf6fe7 100644
  #include "text/draw_string.h"
  #include "text/draw_string_types.h"
  #include "text/font_cache_types.h"
-@@ -73,8 +81,11 @@
+@@ -73,8 +81,12 @@
  #include "runtime/port_config.h"
  #include "hd_text_atlas.h"
  #include "guide_controller_icon.h"
 -#include "slopbox_live_logo.h"
 +#include "faber_online_logo.h"
 +#include "odst_ui_assets.h"
++#include "faber_map_picker.h"
  #include "input/kbm_glyph.h"
 +
 +extern "C" const void *port_odst_motd_icon_png(const char *version, unsigned int *out_size);
  #include "xam/guide_ingame.h"
  
  extern "C" void port_write_error(const char *text);
-@@ -981,7 +992,9 @@ static bool layout_sdf_text(const s_frame *frame, const wchar_t *string, long fo
+@@ -981,7 +993,9 @@ static bool layout_sdf_text(const s_frame *frame, const wchar_t *string, long fo
              measure_bitmap(frame, button, font, 0.0f, &character.advance, &button_height);
              character.advance *= frame->scale;
          } else {
@@ -194,7 +195,7 @@ index 2dd7074..bcf6fe7 100644
              if (!character.entry)
                  return false;
              character.advance = character.entry->advance;
-@@ -1667,7 +1680,7 @@ static IDirect3DTexture9 *disconnected_controller_texture(IDirect3DDevice9 *devi
+@@ -1667,7 +1681,7 @@ static IDirect3DTexture9 *disconnected_controller_texture(IDirect3DDevice9 *devi
      return cached_uploaded ? cached_texture : NULL;
  }
  
@@ -203,7 +204,7 @@ index 2dd7074..bcf6fe7 100644
  {
      IDirect3DDevice9 *device = c_rasterizer::get_device();
      if (!device)
-@@ -1684,7 +1697,7 @@ extern "C" void *port_get_slopbox_live_logo_texture(void)
+@@ -1684,7 +1698,7 @@ extern "C" void *port_get_slopbox_live_logo_texture(void)
  
      s_port_image_info info = {};
      uint32_t *source = NULL;
@@ -212,7 +213,7 @@ index 2dd7074..bcf6fe7 100644
          return NULL;
      if (info.width > 0 && info.height > 0) {
          if (!cached_texture)
-@@ -1798,7 +1811,7 @@ static void draw_signin_grid(s_frame *frame, const guide_view *view, float x0, f
+@@ -1798,7 +1812,7 @@ static void draw_signin_grid(s_frame *frame, const guide_view *view, float x0, f
          text_line(frame, vp->status, k_font_heading, tx0, ty0, tx1, 30.0f, name_color,
                    _text_justification_left, false);
  
@@ -221,7 +222,7 @@ index 2dd7074..bcf6fe7 100644
          char sub[GUIDE_LABEL * 2];
          sub[0] = 0;
          long sn = 0;
-@@ -2425,6 +2438,1267 @@ D3DTexture *port_ui_hd_text_glyph(e_port_hd_font_family family, int strike_size,
+@@ -2425,8 +2439,1531 @@ D3DTexture *port_ui_hd_text_glyph(e_port_hd_font_family family, int strike_size,
      return g_hd_atlas.texture;
  }
  
@@ -1488,8 +1489,272 @@ index 2dd7074..bcf6fe7 100644
 +
  extern "C" unsigned long g_rasterizer_resolved_surface_mask[7];
  
++static void draw_faber_map_picker(s_frame *frame)
++{
++    struct fb_map_picker_view pv;
++    faber_map_picker_get_view(&pv);
++    if (!pv.active)
++        return;
++
++    const bool kbm = port_input_last_source_is_kbm() != 0;
++
++    /* Frosted retail blur backdrop + ODST tactical charcoal card */
++    {
++        s_gui_bitmap_widget_render_data blur_data;
++        memset(&blur_data, 0, sizeof(blur_data));
++        blur_data.flags = 4;
++        blur_data.corners[0].x = 0.0f; blur_data.corners[0].y = 0.0f;
++        blur_data.corners[1].x = 0.0f; blur_data.corners[1].y = frame->height;
++        blur_data.corners[2].x = frame->width; blur_data.corners[2].y = 0.0f;
++        blur_data.corners[3].x = frame->width; blur_data.corners[3].y = frame->height;
++        blur_data.bitmap_definition_index = NONE;
++        blur_data.tint = 0xFFFFFFFFu;
++        blur_data.blend_method = c_rasterizer::_alpha_blend_alpha_blend;
++        blur_data.shader_definition_index = NONE;
++        rectangle2d window = { 0, 0, (short)frame->width, (short)frame->height };
++        c_gui_bitmap_widget_render(&blur_data, &window);
++    }
++    fill_vertical(frame, -frame->x / frame->scale, -frame->y / frame->scale,
++                  (frame->width - frame->x) / frame->scale, (frame->height - frame->y) / frame->scale,
++                  k_backdrop_top, k_backdrop_bottom);
++
++    const float x0 = 36.0f, y0 = 38.0f, x1 = 1116.0f, y1 = 606.0f;
++    fill_vertical(frame, x0, y0, x1, y1, k_card_top, k_card_bottom);
++    outline(frame, x0, y0, x1, y1, k_card_border);
++    draw_card_brackets(frame, x0, y0, x1, y1);
++
++    /* Header + clickable top-right BACK button */
++    fill_vertical(frame, x0 + 1.0f, y0 + 1.0f, x1 - 1.0f, 96.0f, k_header_top, k_header_bottom);
++    rule(frame, x0 + 8.0f, x1 - 8.0f, 96.0f, k_rule);
++    char hdr[96];
++    _snprintf(hdr, sizeof(hdr), "SELECT MAP - %s", pv.mode_label[0] ? pv.mode_label : "MAPS");
++    text_line(frame, hdr, k_font_title, 58.0f, 46.0f, 970.0f, 40.0f, k_hilite, _text_justification_left, true);
++
++    const bool back_hov = (pv.hover_btn == 0);
++    fill(frame, 996.0f, 48.0f, 1100.0f, 78.0f, back_hov ? 0x994A3B1Eu : 0x5518191Cu);
++    outline(frame, 996.0f, 48.0f, 1100.0f, 78.0f, back_hov ? k_amber : k_rule);
++    text_line(frame, "BACK [ESC]", k_font_small, 996.0f, 54.0f, 1100.0f, k_line_small,
++              back_hov ? k_white : k_hilite, _text_justification_center, true);
++
++    /* XBOX | MCC Tab Bar */
++    fill_vertical(frame, x0 + 1.0f, 97.0f, x1 - 1.0f, 130.0f, 0x3A000000u, 0x16000000u);
++    rule(frame, x0 + 8.0f, x1 - 8.0f, 130.0f, k_rule);
++    {
++        const wchar_t lb[] = { kbm ? (wchar_t)port_keycap_character("Q", k_keycap_silver) : (wchar_t)_ui_character_left_bumper, 0 };
++        const wchar_t rb[] = { kbm ? (wchar_t)port_keycap_character("E", k_keycap_silver) : (wchar_t)_ui_character_right_bumper, 0 };
++        text(frame, lb, k_font_body, 58.0f, 102.0f, 92.0f, 128.0f, k_white, _text_justification_left, false);
++        text(frame, rb, k_font_body, 1060.0f, 102.0f, 1094.0f, 128.0f, k_white, _text_justification_right, false);
++
++        char t_xb[48], t_mc[48];
++        _snprintf(t_xb, sizeof(t_xb), "XBOX (%d)", pv.xbox_count);
++        _snprintf(t_mc, sizeof(t_mc), "MCC / WORKSHOP (%d)", pv.mcc_count);
++        const char *tlabels[2] = { t_xb, t_mc };
++        for (int t = 0; t < 2; t++) {
++            const float tx0 = (t == 0) ? 96.0f : 576.0f;
++            const float tx1 = tx0 + 480.0f;
++            const bool active = (pv.tab == t);
++            const bool hover = (pv.hover_tab == t);
++            if (hover && !active)
++                fill(frame, tx0 + 8.0f, 100.0f, tx1 - 8.0f, 127.0f, 0x26D9A54Cu);
++            text_line(frame, tlabels[t], k_font_small, tx0 + 8.0f, 104.0f, tx1 - 8.0f, k_line_small,
++                      active ? k_white : (hover ? k_hilite : k_ice), _text_justification_center, true);
++            if (active)
++                fill_horizontal(frame, tx0 + 60.0f, 127.0f, tx1 - 60.0f, 129.5f, k_amber, k_amber);
++        }
++    }
++
++    /* Status strip */
++    fill(frame, 52.0f, 138.0f, 1100.0f, 166.0f, 0x440D0E10u);
++    outline(frame, 52.0f, 138.0f, 1100.0f, 166.0f, k_pane_border);
++    char strip[220];
++    if (pv.tab == 0) {
++        _snprintf(strip, sizeof(strip), "SOURCE: XBOX 360 v11 NATIVE  |  FILTER: %s  |  Select row 0 or any map to open native selector",
++                  pv.mode_label);
++    } else {
++        _snprintf(strip, sizeof(strip), "WORKSHOP (%s): %s",
++                  pv.workshop_is_manual ? "MANUAL" : "AUTO",
++                  pv.workshop_dir[0] ? pv.workshop_dir : "Not Detected - press [F] to set folder");
++    }
++    text_line(frame, strip, k_font_small, 62.0f, 143.0f, 1090.0f, k_line_small,
++              (pv.tab == 1 && !pv.workshop_dir[0]) ? k_amber : k_ice, _text_justification_left, false);
++
++    /* Left list pane */
++    fill(frame, 52.0f, 174.0f, 546.0f, 530.0f, k_pane);
++    outline(frame, 52.0f, 174.0f, 546.0f, 530.0f, k_pane_border);
++
++    const int n_rows = (pv.tab == 0) ? (1 + pv.xbox_count) : pv.mcc_count;
++    if (n_rows == 0) {
++        text_line(frame, "No matching MCC/Workshop maps.", k_font_body, 66.0f, 320.0f, 532.0f, k_line_body,
++                  k_hilite, _text_justification_center, false);
++        text_line(frame, "Press [F] to choose Workshop/Mods dir.", k_font_small, 66.0f, 350.0f, 532.0f, k_line_small,
++                  k_ice, _text_justification_center, false);
++    } else {
++        for (int vi = 0; vi < FB_PICKER_VISIBLE_ROWS; vi++) {
++            const int ri = pv.scroll_top + vi;
++            if (ri >= n_rows) break;
++            const float ry0 = 174.0f + (float)vi * 32.0f;
++            const float ry1 = ry0 + 30.0f;
++            const bool sel = (ri == pv.selected_row);
++            const bool hov = (vi == pv.hover_row);
++            if (sel)
++                focus_bar(frame, 54.0f, ry0, 544.0f, ry1, 0.85f, 1.0f);
++            else if (hov)
++                fill(frame, 54.0f, ry0, 544.0f, ry1, 0x33403420u);
++            else if (vi & 1)
++                fill(frame, 54.0f, ry0, 544.0f, ry1, 0x1A000000u);
++
++            if (pv.tab == 0) {
++                if (ri == 0) {
++                    text_line(frame, "> OPEN NATIVE XBOX 360 SELECTOR...", k_font_small,
++                              64.0f, ry0 + 6.0f, 534.0f, k_line_small,
++                              sel ? k_white : k_amber, _text_justification_left, true);
++                } else {
++                    const struct s_mcc_map_entry *e = faber_map_picker_get_xbox_entry(ri - 1);
++                    if (e) {
++                        char sz[24];
++                        mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
++                        text_line(frame, e->title, k_font_small, 64.0f, ry0 + 6.0f, 444.0f, k_line_small,
++                                  sel ? k_white : k_hilite, _text_justification_left, false);
++                        text_line(frame, sz, k_font_small, 448.0f, ry0 + 6.0f, 536.0f, k_line_small,
++                                  k_ice, _text_justification_right, false);
++                    }
++                }
++            } else {
++                const struct s_mcc_map_entry *e = faber_map_picker_get_mcc_entry(ri);
++                if (e) {
++                    char sz[24];
++                    mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
++                    const unsigned long badge_col = e->is_workshop ? k_amber : 0xFF38BDF8u;
++                    text_line(frame, e->is_workshop ? "[WS]" : "[MCC]", k_font_small,
++                              62.0f, ry0 + 6.0f, 110.0f, k_line_small,
++                              badge_col, _text_justification_left, true);
++                    text_line(frame, e->title, k_font_small, 114.0f, ry0 + 6.0f, 446.0f, k_line_small,
++                              sel ? k_white : k_hilite, _text_justification_left, false);
++                    text_line(frame, sz, k_font_small, 450.0f, ry0 + 6.0f, 536.0f, k_line_small,
++                              k_ice, _text_justification_right, false);
++                }
++            }
++        }
++    }
++
++    /* Right Inspector pane */
++    fill(frame, 560.0f, 174.0f, 1100.0f, 530.0f, k_pane);
++    outline(frame, 560.0f, 174.0f, 1100.0f, 530.0f, k_pane_border);
++
++    if (pv.tab == 0) {
++        text_line(frame, "XBOX 360 NATIVE RUNTIME (v11)", k_font_heading, 578.0f, 190.0f, 1084.0f, 28.0f,
++                  k_hilite, _text_justification_left, true);
++        rule(frame, 578.0f, 1082.0f, 224.0f, k_rule);
++        text_line(frame, "Press [Enter] or click any row to open the authentic", k_font_small,
++                  578.0f, 240.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
++        text_line(frame, "in-game Xbox 360 map, insertion, and difficulty selector.", k_font_small,
++                  578.0f, 262.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
++        if (pv.selected_row > 0) {
++            const struct s_mcc_map_entry *e = faber_map_picker_get_xbox_entry(pv.selected_row - 1);
++            if (e) {
++                char line[196], sz[24];
++                mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
++                _snprintf(line, sizeof(line), "Map: %s  (%s)", e->title, sz);
++                text_line(frame, line, k_font_body, 578.0f, 306.0f, 1084.0f, k_line_body,
++                          k_white, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "Scenario: %s", e->scenario_path);
++                text_line(frame, line, k_font_small, 578.0f, 336.0f, 1084.0f, k_line_small,
++                          k_ice, _text_justification_left, false);
++            }
++        }
++        text_line(frame, "Switch to the MCC / WORKSHOP tab [E / RB] to browse", k_font_small,
++                  578.0f, 448.0f, 1084.0f, k_line_small, k_dim, _text_justification_left, false);
++        text_line(frame, "Steam Workshop mods and run Layer 2 v13 diagnostics.", k_font_small,
++                  578.0f, 470.0f, 1084.0f, k_line_small, k_dim, _text_justification_left, false);
++    } else {
++        const struct s_mcc_map_entry *e = faber_map_picker_get_mcc_entry(pv.selected_row);
++        if (!e) {
++            text_line(frame, "MCC v13 INSPECTOR", k_font_heading, 578.0f, 190.0f, 1084.0f, 28.0f,
++                      k_hilite, _text_justification_left, true);
++            text_line(frame, "Subscribe to Halo 3: ODST mods on Steam Workshop", k_font_small,
++                      578.0f, 240.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
++            text_line(frame, "or press [F] to point to a custom mods folder.", k_font_small,
++                      578.0f, 262.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
++        } else {
++            char line[220], sz[24];
++            mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
++            text_line(frame, e->title, k_font_heading, 578.0f, 186.0f, 1084.0f, 28.0f,
++                      k_white, _text_justification_left, true);
++            _snprintf(line, sizeof(line), "%s  |  %s  |  %s",
++                      e->is_workshop ? "STEAM WORKSHOP" : "RETAIL STEAM MCC",
++                      e->mod_title, sz);
++            text_line(frame, line, k_font_small, 578.0f, 218.0f, 1084.0f, k_line_small,
++                      e->is_workshop ? k_amber : 0xFF38BDF8u, _text_justification_left, false);
++            rule(frame, 578.0f, 1082.0f, 244.0f, k_rule);
++            if (e->description[0])
++                text_line(frame, e->description, k_font_small, 578.0f, 252.0f, 1084.0f, k_line_small,
++                          k_dim, _text_justification_left, false);
++            if (pv.probe_valid && pv.probe.valid_v13) {
++                const struct s_mcc_v13_probe_report *pr = &pv.probe;
++                _snprintf(line, sizeof(line), "Format: MCC v%u  |  Engine: 0x%X (%s)",
++                          pr->hdr.version, pr->hdr.engine_id, pr->engine_matches_host ? "MATCH" : "MISMATCH");
++                text_line(frame, line, k_font_small, 578.0f, 284.0f, 1084.0f, k_line_small,
++                          pr->engine_matches_host ? k_hilite : k_amber, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "Scenario: %s", pr->hdr.scenario_path);
++                text_line(frame, line, k_font_small, 578.0f, 306.0f, 1084.0f, k_line_small,
++                          k_ice, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "Tags: %u (%u groups)  |  Arena: %.1f MB",
++                          pr->instance_count, pr->group_count, (double)pr->hdr.tags_size / (1024.0 * 1024.0));
++                text_line(frame, line, k_font_small, 578.0f, 330.0f, 1084.0f, k_line_small,
++                          k_white, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "scnr:%u  sbsp:%u  bitm:%u  snd!:%u  rmsh:%u",
++                          pr->cnt_scnr, pr->cnt_sbsp, pr->cnt_bitm, pr->cnt_snd, pr->cnt_rmsh);
++                text_line(frame, line, k_font_small, 578.0f, 354.0f, 1084.0f, k_line_small,
++                          k_ice, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "rmt2 shaders: %u / %u std templates  |  pixl:%u  vtsh:%u",
++                          pr->rmt2_standard_templates, pr->rmt2_total, pr->cnt_pixl, pr->cnt_vtsh);
++                text_line(frame, line, k_font_small, 578.0f, 376.0f, 1084.0f, k_line_small,
++                          k_ice, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "shared.map: %s  |  play:%u  zone:%u",
++                          pr->shared_map_found ? "FOUND" : (pr->needs_shared_map ? "MISSING" : "NOT REQUIRED"),
++                          pr->cnt_play, pr->cnt_zone);
++                text_line(frame, line, k_font_small, 578.0f, 398.0f, 1084.0f, k_line_small,
++                          pr->shared_map_found ? 0xFF34D399u : k_amber, _text_justification_left, false);
++                _snprintf(line, sizeof(line), "Layer 2: v13 prototype parser & arena dry-run ready.");
++                text_line(frame, line, k_font_small, 578.0f, 430.0f, 1084.0f, k_line_small,
++                          k_dim, _text_justification_left, false);
++            } else {
++                text_line(frame, "Probing MCC v13 cache header...", k_font_small, 578.0f, 290.0f, 1084.0f, k_line_small,
++                          k_ice, _text_justification_left, false);
++            }
++        }
++    }
++
++    if (pv.stage_banner[0]) {
++        fill(frame, 572.0f, 476.0f, 1088.0f, 520.0f, pv.stage_ok ? 0x66123828u : 0x663A1E14u);
++        outline(frame, 572.0f, 476.0f, 1088.0f, 520.0f, pv.stage_ok ? 0xFF34D399u : k_amber);
++        text_line(frame, pv.stage_banner, k_font_small, 582.0f, 489.0f, 1078.0f, k_line_small,
++                  k_white, _text_justification_left, false);
++    }
++
++    fill_vertical(frame, x0 + 1.0f, 550.0f, x1 - 1.0f, y1 - 1.0f, k_footer, 0xCC000000u);
++    rule(frame, x0 + 8.0f, x1 - 8.0f, 550.0f, k_rule);
++    {
++        const struct { float x0, x1; const char *lbl; int id; } btns[4] = {
++            { 52.0f, 342.0f, (pv.tab == 0) ? "[ENTER] OPEN NATIVE SELECTOR" : "[ENTER] LAYER 2 PROTOTYPE LOAD", 1 },
++            { 354.0f, 616.0f, "[F] SET WORKSHOP DIR...", 2 },
++            { 628.0f, 784.0f, "[R] RESCAN", 3 },
++            { 944.0f, 1100.0f, "[ESC] BACK", 0 }
++        };
++        for (int b = 0; b < 4; b++) {
++            const bool hov = (pv.hover_btn == btns[b].id);
++            fill(frame, btns[b].x0, 562.0f, btns[b].x1, 592.0f, hov ? 0x994A3B1Eu : 0x5518191Cu);
++            outline(frame, btns[b].x0, 562.0f, btns[b].x1, 592.0f, hov ? k_amber : k_rule);
++            text_line(frame, btns[b].lbl, k_font_small, btns[b].x0, 568.0f, btns[b].x1, k_line_small,
++                      hov ? k_white : k_hilite, _text_justification_center, true);
++        }
++    }
++}
++
  extern "C" void guide_ingame_ui_render(void)
-@@ -2462,7 +3736,19 @@ extern "C" void guide_ingame_ui_render(void)
+ {
+     s_guide_render_state *state = &g_guide_render;
+@@ -2462,7 +3999,21 @@ extern "C" void guide_ingame_ui_render(void)
      // a toast, over the guide (asked every frame, the guide shown or not: its clock runs in drawable frames)
      guide_toast toast;
      const bool toast_shows = guide_ingame_toast_frame(now, drawable, &toast) != 0;
@@ -1502,15 +1767,17 @@ index 2dd7074..bcf6fe7 100644
 +    const bool in_ui_shell = !game_in_progress() || game_is_ui_shell();
 +    char pgcr_tmp[16];
 +    const bool pgcr_synced = !guide && faber_bridge_last_match_synced(pgcr_tmp, sizeof(pgcr_tmp)) != 0;
++    faber_map_picker_pump_game_thread();
 +    const bool browser_active = drawable && !faber_is_xbox360_pure() && faber_native_browser_is_active() && !guide;
 +    const bool ach_active = drawable && !faber_is_xbox360_pure() && faber_native_achievements_is_active() && !guide;
++    const bool picker_active = drawable && !faber_is_xbox360_pure() && faber_map_picker_is_active() && !guide;
 +    const bool hud_extra = drawable && !faber_is_xbox360_pure() &&
-+        ((np_en_chk && in_ui_shell) || voice_shows || pgcr_synced || browser_active || ach_active);
++        ((np_en_chk && in_ui_shell) || voice_shows || pgcr_synced || browser_active || ach_active || picker_active);
 +    if (!guide && !toast_shows && !hud_extra)
          return; // nothing to draw: no state touched
      s_frame frame;
      frame.width = (float)c_rasterizer::render_globals.width;
-@@ -2540,6 +3826,16 @@ extern "C" void guide_ingame_ui_render(void)
+@@ -2540,6 +4091,18 @@ extern "C" void guide_ingame_ui_render(void)
      }
      if (toast_shows)
          draw_toast(&frame, &toast, guide ? card : NULL);
@@ -1521,6 +1788,8 @@ index 2dd7074..bcf6fe7 100644
 +            draw_faber_native_server_browser(&frame);
 +        else if (ach_active)
 +            draw_faber_native_achievements(&frame);
++        else if (picker_active)
++            draw_faber_map_picker(&frame);
 +        draw_faber_nameplate_and_pills(&frame, guide, toast_shows, in_ui_shell);
 +        frame.alpha = saved_alpha;
 +    }
@@ -6725,7 +6994,7 @@ index fc59373..fb93c34 100644
      c_gui_screen_widget *screen = nullptr;
      if (!guide_showing() && !port_xam_ui_showing())
 diff --git a/port/probe/winprobe.sh b/port/probe/winprobe.sh
-index 317e43f..ff89cf9 100755
+index 317e43f..7440671 100755
 --- a/port/probe/winprobe.sh
 +++ b/port/probe/winprobe.sh
 @@ -11,10 +11,20 @@
@@ -6799,7 +7068,17 @@ index 317e43f..ff89cf9 100755
  fi
  for pid in "${pids[@]}"; do
    wait "$pid"
-@@ -269,13 +284,13 @@ if [ "$arch" = x86_64 ]; then
+@@ -240,7 +255,8 @@ if [ "$arch" = x86_64 ] && [ "$has_dev_extra" = 1 ]; then
+     '$0 == old { print new; replaced++; next } { print } END { if (replaced != 1) exit 1 }' \
+     "$out/extra.txt" "$build/stage1/objects.txt" > "$out/objects.txt"
+ else
+-  cat "$out/extra.txt" "$build/stage1/objects.txt" > "$out/objects.txt"
++  sed -e 's|^/c/|C:/|' -e 's|^/C/|C:/|' -e 's|^[^"].* |"&|' -e '/^".*[^"]$/s/$/"/' "$build/stage1/objects.txt" > "$out/stage1_objs.txt"
++  cat "$out/extra.txt" "$out/stage1_objs.txt" > "$out/objects.txt"
+ fi
+ objects=$out/objects.txt
+ cat > "$out/no_stubs.c" <<'EOF'
+@@ -269,13 +285,13 @@ if [ "$arch" = x86_64 ]; then
    lld-link /nologo /machine:x64 /subsystem:console /entry:port_entry /nodefaultlib /demangle:no \
      /force:multiple /base:0x00400000 /dynamicbase:no /highentropyva:no "${dbg_flags[@]}" "${lto_flags[@]}" \
      /out:"$here/odst_probe.exe" @"$objects" "$out/stubs.obj" "${res_args[@]}" /map:"$out/odst.map" \
@@ -6815,6 +7094,210 @@ index 317e43f..ff89cf9 100755
      || { tail -40 "$out/link.log"; exit 1; }
  fi
  echo "winprobe: $here/odst_probe.exe ($arch, 0 fillers, 0 stubs)"
+diff --git a/port/sdk/d3d/vulkan_backend.cpp b/port/sdk/d3d/vulkan_backend.cpp
+index e9d5056..2b5b353 100644
+--- a/port/sdk/d3d/vulkan_backend.cpp
++++ b/port/sdk/d3d/vulkan_backend.cpp
+@@ -3981,8 +3981,182 @@ extern "C" uint32_t vulkan_spirv_output_mask(const uint32_t *code, size_t size_b
+ //     float specialization constants VULKAN_SPEC_FRAGCOORD_OFFSET + 0 / + 1 (default 0) added to x / y.
+ // Returns the new code (malloc'd, *out_size bytes), or NULL when the module is not a fragment shader, has nothing to
+ // patch, already has those constants, or is malformed (it is then used as it is).
++// Runtime SPIR-V patch for PlayerEmblemPS shaders (player_emblem_world, player_emblem_screen, chud_emblem,
++// decal_templates): when PlayerEmblemPS.emblem_color_background_argb.w < 0.0f (sentinel set strictly by
++// render_method_submit for FaberOnline custom emblems outside Xbox 360 Pure mode), select the pre-composited
++// full-color RGBA emblem sampled from LocalTexture_tex0_sampler directly so 3D armor lighting/normal-mapping/
++// specular/wear are preserved while leaving stock emblems and pure Xbox 360 mode 100% untouched.
++static uint32_t *vulkan_spirv_patch_emblem_override(const uint32_t *code, size_t size_bytes, size_t *out_size)
++{
++    enum {
++        op_name = 5, op_member_name = 6, op_type_bool = 20, op_type_float = 22, op_type_vector = 23,
++        op_constant = 43, op_function_call = 57, op_variable = 59, op_load = 61,
++        op_access_chain = 65, op_composite_construct = 80, op_sampled_image = 86,
++        op_image_sample_implicit_lod = 87, op_image_sample_explicit_lod = 88,
++        op_fdiv = 136, op_select = 169, op_ford_less_than = 184,
++    };
++    if (!code || size_bytes < 20 || (size_bytes & 3) != 0 || code[0] != 0x07230203u)
++        return 0;
++    const size_t wc = size_bytes / 4;
++    const uint32_t bound = code[3];
++    if (bound == 0 || bound > (1u << 22))
++        return 0;
++
++    auto spv_str_eq = [](const uint32_t *w, uint32_t n_words, const char *s) -> bool {
++        if (n_words == 0) return false;
++        char buf[96];
++        size_t max_b = n_words * 4;
++        if (max_b >= sizeof(buf)) max_b = sizeof(buf) - 1;
++        memcpy(buf, w, max_b);
++        buf[max_b] = '\0';
++        return strcmp(buf, s) == 0;
++    };
++
++    uint32_t em_struct = 0, em_var = 0, tex0_var = 0;
++    uint32_t bool_type = 0, v4bool_type = 0, float_type = 0, vec4_type = 0;
++    uint32_t const_0_ids[8] = {}, const_3_ids[8] = {};
++    uint32_t const_0_cnt = 0, const_3_cnt = 0, const_zero_f = 0;
++    uint32_t em_bg_w_ptr = 0, em_bg_w_id = 0;
++    uint32_t tex0_load = 0, tex0_si = 0, tex0_raw_id = 0, tex0_rgba_id = 0;
++    size_t tex0_samp_pos = 0;
++    size_t last_fdiv_pos = 0, cc_pos = 0, cc_len = 0;
++    uint32_t cc_res_id = 0;
++    bool has_em_name = false;
++
++    auto id_in = [](uint32_t id, const uint32_t *arr, uint32_t cnt) -> bool {
++        for (uint32_t k = 0; k < cnt; k++)
++            if (arr[k] == id) return true;
++        return false;
++    };
++
++    for (size_t i = 5; i < wc;) {
++        const uint32_t len = code[i] >> 16, op = code[i] & 0xffffu;
++        if (len == 0 || i + len > wc) return 0;
++        const uint32_t *w = &code[i];
++        if (op == op_member_name && len >= 4 && w[2] == 0 && spv_str_eq(&w[3], len - 3, "emblem_color_background_argb"))
++            em_struct = w[1];
++        else if (op == op_name && len >= 3) {
++            if (spv_str_eq(&w[2], len - 2, "PlayerEmblemPS")) { em_var = w[1]; has_em_name = true; }
++            else if (spv_str_eq(&w[2], len - 2, "LocalTexture_tex0_sampler")) tex0_var = w[1];
++        }
++        i += len;
++    }
++    if (!has_em_name || !em_struct || !em_var || !tex0_var)
++        return 0;
++
++    for (size_t i = 5; i < wc;) {
++        const uint32_t len = code[i] >> 16, op = code[i] & 0xffffu;
++        const uint32_t *w = &code[i];
++        if (op == op_type_bool && len == 2) bool_type = w[1];
++        else if (op == op_type_float && len == 3 && w[2] == 32 && !float_type) float_type = w[1];
++        else if (op == op_type_vector && len == 4) {
++            if (bool_type && w[2] == bool_type && w[3] == 4) v4bool_type = w[1];
++            if (float_type && w[2] == float_type && w[3] == 4 && !vec4_type) vec4_type = w[1];
++        } else if (op == op_constant && len == 4) {
++            if (float_type && w[1] == float_type && w[3] == 0u && !const_zero_f) const_zero_f = w[2];
++            else if (w[1] != float_type && w[3] == 0u && const_0_cnt < 8u) const_0_ids[const_0_cnt++] = w[2];
++            else if (w[1] != float_type && w[3] == 3u && const_3_cnt < 8u) const_3_ids[const_3_cnt++] = w[2];
++        } else if (op == op_access_chain && len == 6 && w[3] == em_var && !em_bg_w_ptr) {
++            if (id_in(w[4], const_0_ids, const_0_cnt) && id_in(w[5], const_3_ids, const_3_cnt))
++                em_bg_w_ptr = w[2];
++        } else if (op == op_load && len >= 4) {
++            if (em_bg_w_ptr && w[3] == em_bg_w_ptr && !em_bg_w_id) em_bg_w_id = w[2];
++            if (w[3] == tex0_var) tex0_load = w[2];
++        } else if (op == op_sampled_image && len == 5 && tex0_load && w[3] == tex0_load) {
++            tex0_si = w[2];
++        } else if ((op == op_image_sample_implicit_lod || op == op_image_sample_explicit_lod) && len >= 5 &&
++                   tex0_si && w[3] == tex0_si && !tex0_raw_id) {
++            tex0_raw_id = w[2];
++            tex0_rgba_id = w[2];
++            tex0_samp_pos = i;
++        } else if (op == op_function_call && len >= 5 && tex0_raw_id && tex0_rgba_id == tex0_raw_id &&
++                   i > tex0_samp_pos && w[4] == tex0_raw_id) {
++            tex0_rgba_id = w[2];
++        } else if (op == op_fdiv && len == 5 && tex0_raw_id && !cc_pos) {
++            last_fdiv_pos = i;
++        } else if (op == op_composite_construct && len == 7 && vec4_type && w[1] == vec4_type &&
++                   last_fdiv_pos != 0 && !cc_pos && (i - last_fdiv_pos) <= 48) {
++            cc_pos = i;
++            cc_len = len;
++            cc_res_id = w[2];
++        }
++        i += len;
++    }
++
++    if (!bool_type || !v4bool_type || !float_type || !vec4_type || !const_zero_f ||
++        !em_bg_w_id || !tex0_rgba_id || !cc_pos || !cc_res_id)
++        return 0;
++
++    // Emit: id_lt = (em_bg_w_id < 0.0f); id_b4 = bvec4(id_lt); id_sel = select(id_b4, tex0_rgba_id, cc_res_id)
++    const uint32_t insert_words = 5u + 7u + 6u;
++    uint32_t *out = (uint32_t *)malloc((wc + insert_words) * 4u);
++    if (!out) return 0;
++
++    const uint32_t id_lt = bound;
++    const uint32_t id_b4 = bound + 1u;
++    const uint32_t id_sel = bound + 2u;
++    const size_t after_cc = cc_pos + cc_len;
++
++    memcpy(out, code, after_cc * 4u);
++    size_t o = after_cc;
++    out[o++] = (5u << 16) | op_ford_less_than;
++    out[o++] = bool_type;
++    out[o++] = id_lt;
++    out[o++] = em_bg_w_id;
++    out[o++] = const_zero_f;
++
++    out[o++] = (7u << 16) | op_composite_construct;
++    out[o++] = v4bool_type;
++    out[o++] = id_b4;
++    out[o++] = id_lt;
++    out[o++] = id_lt;
++    out[o++] = id_lt;
++    out[o++] = id_lt;
++
++    out[o++] = (6u << 16) | op_select;
++    out[o++] = vec4_type;
++    out[o++] = id_sel;
++    out[o++] = id_b4;
++    out[o++] = tex0_rgba_id;
++    out[o++] = cc_res_id;
++
++    // Copy tail and rewrite ID uses of cc_res_id -> id_sel (never touching opcodes, types, or literal words).
++    for (size_t i = after_cc; i < wc;) {
++        const uint32_t len = code[i] >> 16, op = code[i] & 0xffffu;
++        if (len == 0 || i + len > wc) { free(out); return 0; }
++        memcpy(&out[o], &code[i], len * 4u);
++        if (op == 62 && len >= 3) { // OpStore ptr obj [memops]
++            if (out[o + 1] == cc_res_id) out[o + 1] = id_sel;
++            if (out[o + 2] == cc_res_id) out[o + 2] = id_sel;
++        } else if (op == 81 && len >= 4) { // OpCompositeExtract type res composite lit...
++            if (out[o + 3] == cc_res_id) out[o + 3] = id_sel;
++        } else if (op == 79 && len >= 5) { // OpVectorShuffle type res v1 v2 lit...
++            if (out[o + 3] == cc_res_id) out[o + 3] = id_sel;
++            if (out[o + 4] == cc_res_id) out[o + 4] = id_sel;
++        } else if (op == 12 && len >= 5) { // OpExtInst type res set ext_op operands...
++            for (uint32_t k = 5; k < len; k++)
++                if (out[o + k] == cc_res_id) out[o + k] = id_sel;
++        } else if (op != 43 && op != 50 && op != 5 && op != 6 && op != 71 && op != 72) {
++            for (uint32_t k = 3; k < len; k++)
++                if (out[o + k] == cc_res_id) out[o + k] = id_sel;
++        }
++        o += len;
++        i += len;
++    }
++
++    out[3] = bound + 3u;
++    *out_size = o * 4u;
++    return out;
++}
++
+ extern "C" uint32_t *vulkan_spirv_patch_fragment(const uint32_t *code, size_t size_bytes, size_t *out_size)
+ {
++    size_t em_size = 0;
++    uint32_t *em_patched = vulkan_spirv_patch_emblem_override(code, size_bytes, &em_size);
++    if (em_patched) {
++        code = em_patched;
++        size_bytes = em_size;
++    }
+     enum {
+         op_decorate = 71, op_type_float = 22, op_type_vector = 23, op_type_array = 28, op_type_pointer = 32,
+         op_constant = 43, op_variable = 59, op_load = 61, op_access_chain = 65, op_in_bounds_access_chain = 66,
+@@ -4267,7 +4441,15 @@ extern "C" uint32_t *vulkan_spirv_patch_fragment(const uint32_t *code, size_t si
+     free(constant);
+     free(frag_coord);
+     free(known);
+-    return result;
++    if (result) {
++        free(em_patched);
++        return result;
++    }
++    if (em_patched) {
++        *out_size = em_size;
++        return em_patched;
++    }
++    return 0;
+ }
+ 
+ // Zero-driver-memory scan of a raw pack fragment SPIR-V module: returns the color output location mask and the
 diff --git a/port/sdk/include/port_game_compat.h b/port/sdk/include/port_game_compat.h
 index e43a1b9..e693a00 100644
 --- a/port/sdk/include/port_game_compat.h
@@ -7479,7 +7962,7 @@ index 7c93b98..08c69b0 100644
                  changed = 1;
                  if (setting == PORT_SETTING_MIC_DEVICE) xhv_voice_refresh();
 diff --git a/port/sdk/runtime/window_windows.c b/port/sdk/runtime/window_windows.c
-index 37c4966..fca789d 100644
+index 37c4966..b1dd737 100644
 --- a/port/sdk/runtime/window_windows.c
 +++ b/port/sdk/runtime/window_windows.c
 @@ -14,6 +14,7 @@
@@ -7509,7 +7992,7 @@ index 37c4966..fca789d 100644
  // Keyboard, mouse buttons, the wheel, pointer motion and focus into port_input.h, or into the in-game guide while it
  // shows (its key presses, typed characters and the pointer; releases still reach port_input.h, so nothing held before
  // it opened stays down). Runs under the window lock
-@@ -360,9 +373,28 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -360,9 +373,35 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
          const unsigned int vk = (unsigned int)w;
          const int down = message == W_WM_KEYDOWN || message == W_WM_SYSKEYDOWN;
          const int repeat = down && ((w_wparam)l >> 30 & 1) != 0; // the key was down already: auto-repeat
@@ -7535,10 +8018,17 @@ index 37c4966..fca789d 100644
 +                return 1;
 +            }
 +        }
++        if (!g_w.guide && faber_map_picker_is_active()) {
++            const int allow_passthrough = (vk == 0x24u) || (vk >= 0x70u && vk <= 0x7Bu && vk != 0x74u);
++            if (!allow_passthrough && (message == W_WM_KEYDOWN || message == W_WM_KEYUP)) {
++                faber_map_picker_key(vk, 0, down);
++                return 1;
++            }
++        }
          if (g_w.guide) {
              // the guide's keys with Alt held too, as on Linux; other system keys (Alt+F4) stay the system's; a release
              // goes to both (nothing held before it opened stays down)
-@@ -391,6 +423,14 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -391,6 +430,18 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
          return 1;
      }
      case W_WM_CHAR: {
@@ -7550,10 +8040,14 @@ index 37c4966..fca789d 100644
 +            faber_native_achievements_key(0, (unsigned int)w, 1);
 +            return 1;
 +        }
++        if (!g_w.guide && faber_map_picker_is_active()) {
++            faber_map_picker_key(0, (unsigned int)w, 1);
++            return 1;
++        }
          if (!g_w.guide)
              return 0;
          const unsigned int ch = (unsigned int)w;
-@@ -402,6 +442,14 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -402,6 +453,18 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
      case W_WM_LBUTTONDOWN: case W_WM_LBUTTONUP:
          if (message == W_WM_LBUTTONDOWN && g_w.guide) {
              guide_pointer_press(1, l);
@@ -7565,10 +8059,14 @@ index 37c4966..fca789d 100644
 +            float ax, ay;
 +            fb_client_to_authored((short)(l & 0xffff), (short)((w_wparam)l >> 16), &ax, &ay);
 +            faber_native_achievements_pointer(1, 1, ax, ay, 0);
++        } else if (message == W_WM_LBUTTONDOWN && faber_map_picker_is_active()) {
++            float ax, ay;
++            fb_client_to_authored((short)(l & 0xffff), (short)((w_wparam)l >> 16), &ax, &ay);
++            faber_map_picker_pointer(1, 1, ax, ay, 0);
          } else {
              port_input_mouse_button(k_port_mouse_left, message == W_WM_LBUTTONDOWN);
          }
-@@ -409,6 +457,14 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -409,6 +472,18 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
      case W_WM_RBUTTONDOWN: case W_WM_RBUTTONUP:
          if (message == W_WM_RBUTTONDOWN && g_w.guide) {
              guide_pointer_press(3, l);
@@ -7580,10 +8078,14 @@ index 37c4966..fca789d 100644
 +            float ax, ay;
 +            fb_client_to_authored((short)(l & 0xffff), (short)((w_wparam)l >> 16), &ax, &ay);
 +            faber_native_achievements_pointer(1, 3, ax, ay, 0);
++        } else if (message == W_WM_RBUTTONDOWN && faber_map_picker_is_active()) {
++            float ax, ay;
++            fb_client_to_authored((short)(l & 0xffff), (short)((w_wparam)l >> 16), &ax, &ay);
++            faber_map_picker_pointer(1, 3, ax, ay, 0);
          } else {
              port_input_mouse_button(k_port_mouse_right, message == W_WM_RBUTTONDOWN);
          }
-@@ -432,6 +488,14 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -432,6 +507,18 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
          const int positioned = g_w.ScreenToClient(g_w.window, &point);
          if (positioned)
              port_input_mouse_position((int)point.x, (int)point.y, (int)g_w.width, (int)g_w.height);
@@ -7595,10 +8097,14 @@ index 37c4966..fca789d 100644
 +            faber_native_achievements_pointer(2, 0, 0.0f, 0.0f, delta > 0 ? 1 : -1);
 +            return 1;
 +        }
++        if (!g_w.guide && faber_map_picker_is_active()) {
++            faber_map_picker_pointer(2, 0, 0.0f, 0.0f, delta > 0 ? 1 : -1);
++            return 1;
++        }
          if (!g_w.guide) {
              g_w.wheel_residual += delta;
              const int notches = g_w.wheel_residual / 120;
-@@ -458,6 +522,18 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -458,6 +545,24 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
              guide_ingame_pointer(GUIDE_POINTER_MOVE, 0, x, y, (int)g_w.width, (int)g_w.height);
              return 1;
          }
@@ -7614,14 +8120,20 @@ index 37c4966..fca789d 100644
 +            faber_native_achievements_pointer(0, 0, ax, ay, 0);
 +            return 1;
 +        }
++        if (faber_map_picker_is_active()) {
++            float ax, ay;
++            fb_client_to_authored(x, y, &ax, &ay);
++            faber_map_picker_pointer(0, 0, ax, ay, 0);
++            return 1;
++        }
          const int cx = (int)(g_w.width / 2), cy = (int)(g_w.height / 2);
          // (GetFocus answers for the calling thread's own windows only: the window thread keeps `focused` instead)
          const int capture = port_input_mouse_capture() && __atomic_load_n(&g_w.focused, __ATOMIC_ACQUIRE) &&
-@@ -494,20 +570,27 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
+@@ -494,20 +599,27 @@ static int handle_input(unsigned int message, w_wparam w, w_lparam l, int shift,
  static int swallows(unsigned int message, w_wparam w, w_lparam l, int shift)
  {
      const int guide = __atomic_load_n(&g_w.guide, __ATOMIC_ACQUIRE);
-+    const int browser = !guide && (faber_native_browser_is_active() || faber_native_achievements_is_active());
++    const int browser = !guide && (faber_native_browser_is_active() || faber_native_achievements_is_active() || faber_map_picker_is_active());
      // Alt+F4 stays the system's (it closes the window), whatever the keys are bound to
      if ((message == W_WM_SYSKEYDOWN || message == W_WM_SYSKEYUP) && w == 0x73)
          return 0;
@@ -7646,14 +8158,15 @@ index 37c4966..fca789d 100644
      case W_WM_MOUSEWHEEL:
      case W_WM_LBUTTONDOWN: case W_WM_LBUTTONUP:
      case W_WM_RBUTTONDOWN: case W_WM_RBUTTONUP:
-@@ -559,7 +642,9 @@ static void raw_input(w_lparam handle)
+@@ -559,7 +671,10 @@ static void raw_input(w_lparam handle)
  {
      if (!__atomic_load_n(&g_w.focused, __ATOMIC_RELAXED) ||
          __atomic_load_n(&g_w.frame_held, __ATOMIC_RELAXED) ||
 -        __atomic_load_n(&g_w.guide, __ATOMIC_ACQUIRE))
 +        __atomic_load_n(&g_w.guide, __ATOMIC_ACQUIRE) ||
 +        faber_native_browser_is_active() ||
-+        faber_native_achievements_is_active())
++        faber_native_achievements_is_active() ||
++        faber_map_picker_is_active())
          return;
      w_raw_mouse_input input;
      unsigned int size = sizeof(input);
@@ -7924,6 +8437,84 @@ index 5d118b5..0df4143 100644
      {
          const s_hopper_update_globals &globals = hopper_update_globals();
          if (globals.configuration_valid &&
+diff --git a/src/graphicslibxbox/render_method_submit.cpp b/src/graphicslibxbox/render_method_submit.cpp
+index 66cc26d..3337d1a 100644
+--- a/src/graphicslibxbox/render_method_submit.cpp
++++ b/src/graphicslibxbox/render_method_submit.cpp
+@@ -1450,6 +1450,37 @@ extern "C" void render_method_submit_set_cached_state(c_rasterizer_xenon_memory
+         rasterizer_set_alpha_test_enabled(0, 0);
+ }
+ // @address 0x171f30 render_method_submit_update_animated_state
++// port: Option B - 3D armor shoulder emblem override for local FaberOnline player (zero .pack modification)
++extern "C" int faber_bridge_is_xbox360_pure(void);
++extern "C" void *port_get_faber_emblem_texture(void);
++extern "C" long object_get_player_index(long object_index);
++
++static bool faber_should_use_custom_emblem(long context)
++{
++    if (faber_bridge_is_xbox360_pure())
++        return false;
++    if (!port_get_faber_emblem_texture())
++        return false;
++    if (tls_game_globals()->options.game_mode == 3)
++    {
++        if (context == -1)
++            return true;
++        long local_user = player_get_user_from_controller(0);
++        long local_player = (local_user != -1) ? player_index_from_user_index(local_user) : -1;
++        long obj_player = object_get_player_index(context);
++        return (obj_player == -1 || local_player == -1 || obj_player == local_player);
++    }
++    if (context == -1)
++        return false;
++    long local_user = player_get_user_from_controller(0);
++    if (local_user == -1)
++        return false;
++    long local_player = player_index_from_user_index(local_user);
++    if (local_player == -1)
++        return false;
++    return (object_get_player_index(context) == local_player);
++}
++
+ bool render_method_submit_update_animated_state(long context, const c_render_method *render_method, long entry_point, bool force, bool set_sampler_state)
+ {
+     bool result = false;
+@@ -1494,6 +1525,22 @@ bool render_method_submit_update_animated_state(long context, const c_render_met
+                         }
+                     }
+                     c_rasterizer::x_last_sampler_textures[route->register_index] = -1;
++                    // port: Option B - bind pre-composited full-color FaberOnline emblem RGBA texture on local armor decals
++                    if ((animated->input_name == 629 || animated->input_name == 630) &&
++                        faber_should_use_custom_emblem(context))
++                    {
++                        IDirect3DTexture9 *em_tex = (IDirect3DTexture9 *)port_get_faber_emblem_texture();
++                        if (em_tex)
++                        {
++                            c_rasterizer::set_sampler_address_mode(
++                                route->register_index, c_rasterizer::_sampler_address_clamp,
++                                c_rasterizer::_sampler_address_clamp, c_rasterizer::_sampler_address_clamp);
++                            c_rasterizer::set_sampler_filter_mode(
++                                route->register_index, c_rasterizer::_sampler_filter_mode_bilinear);
++                            c_rasterizer::get_device()->SetTexture(route->register_index, em_tex);
++                            continue;
++                        }
++                    }
+                     render_method_submit_set_bitmap_texture(c_rasterizer::get_device(), 0, route->register_index, texture->bitmap.index, bitmap_index);
+                 }
+                 if ((pass->vertex_constants.value >> 10) != 0 || (pass->pixel_constants.value >> 10) != 0)
+@@ -2167,6 +2214,12 @@ extern "C" void render_method_submit_get_extern_constant(long index, real_vector
+             long color_index = (long)c_render_method_data::m_context_interface(c_render_method_data::m_context, color_function, -1);
+             float alpha = c_render_method_data::m_context_interface(c_render_method_data::m_context, alpha_function, -1);
+             render_method_submit_color(value, render_method_submit_player_color(color_index), alpha);
++            // port: Option B - trigger SPIR-V full-color RGBA emblem path for local FaberOnline player
++            if (index == _render_method_extern_object_emblem_color_background &&
++                faber_should_use_custom_emblem(c_render_method_data::m_context))
++            {
++                value->w = -1.0f;
++            }
+         }
+         break;
+     case _render_method_extern_object_change_color_primary:
 diff --git a/src/graphicslibxbox/render_vision_mode.cpp b/src/graphicslibxbox/render_vision_mode.cpp
 index 6139677..ebb2935 100644
 --- a/src/graphicslibxbox/render_vision_mode.cpp
@@ -9304,6 +9895,91 @@ index bd26312..a890f4a 100644
                  break;
              case _main_menu_string_multiplayer:
                  game_mode = _gui_game_mode_multiplayer;
+diff --git a/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp b/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp
+index 09634de..0e18894 100644
+--- a/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp
++++ b/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp
+@@ -300,6 +300,10 @@ static bool lobby_open_settings(c_gui_screen_widget *screen, const c_controller_
+     return true;
+ }
+ 
++extern "C" int faber_bridge_is_xbox360_pure(void);
++extern "C" void faber_map_picker_open(int is_odst, int mode, const char *label,
++                                      void (*cb)(const void *), const void *ctx, size_t ctx_sz);
++
+ bool c_gui_screen_pregame_lobby_campaign::handle_list_item_chosen(
+     const c_controller_input_message *message, long list, c_gui_list_item_widget *chosen, c_gui_data *data)
+ {
+@@ -316,6 +320,33 @@ bool c_gui_screen_pregame_lobby_campaign::handle_list_item_chosen(
+                 e_campaign_id campaign_id = (e_campaign_id)k_campaign_intro_campaign_id;
+                 e_map_id map_id = (e_map_id)k_campaign_intro_map_id; // ODST 0x8257e408 (Halo 3: 005_intro)
+                 network_life_cycle_session_get_map(&campaign_id, &map_id);
++                // port: Layer 1 Select Map -> XBOX | MCC tabs for ODST Campaign (skipped in pure Xbox 360 mode)
++                if (!faber_bridge_is_xbox360_pure())
++                {
++                    struct s_odst_camp_map_ctx {
++                        e_controller_index controller;
++                        e_window_index window;
++                        long name;
++                        long parent_screen_index;
++                        e_campaign_id campaign_id;
++                        e_map_id map_id;
++                    };
++                    s_odst_camp_map_ctx ctx = { message->m_controller, get_render_window(), m_name, m_screen_index, campaign_id, map_id };
++                    auto open_native = [](const void *raw) {
++                        const s_odst_camp_map_ctx *c = (const s_odst_camp_map_ctx *)raw;
++                        c_load_campaign_select_level_screen_message *load = (c_load_campaign_select_level_screen_message *)user_interface_malloc_tracked(
++                            sizeof(c_load_campaign_select_level_screen_message), 0, 0);
++                        if (load)
++                        {
++                            new (load) c_load_campaign_select_level_screen_message(c->controller, c->window, c->name, 1, c->campaign_id, c->map_id);
++                            load->set_parent_screen_index(c->parent_screen_index);
++                            ::user_interface_messaging_post(load);
++                        }
++                    };
++                    faber_map_picker_open(1, 0 /* campaign */, "CAMPAIGN", open_native, &ctx, sizeof(ctx));
++                    handled = true;
++                    break;
++                }
+                 c_load_campaign_select_level_screen_message *load = (c_load_campaign_select_level_screen_message *)user_interface_malloc_tracked(
+                     sizeof(c_load_campaign_select_level_screen_message), 0, 0);
+                 if (load)
+@@ -658,6 +689,35 @@ bool c_gui_screen_pregame_lobby_survival::handle_list_item_chosen(
+                 e_map_id map_id = (e_map_id)k_campaign_intro_map_id;
+                 short insertion_point = (short)network_banhammer_find_cheaters_in_current_session(); // the insertion point
+                 network_life_cycle_session_get_map(&campaign_id, &map_id);
++                // port: Layer 1 Select Map -> XBOX | MCC tabs for ODST Firefight (skipped in pure Xbox 360 mode)
++                if (!faber_bridge_is_xbox360_pure())
++                {
++                    struct s_odst_ff_map_ctx {
++                        e_controller_index controller;
++                        e_window_index window;
++                        long name;
++                        long parent_screen_index;
++                        e_campaign_id campaign_id;
++                        e_map_id map_id;
++                        short insertion_point;
++                    };
++                    s_odst_ff_map_ctx ctx = { message->m_controller, get_render_window(), m_name, m_screen_index, campaign_id, map_id, insertion_point };
++                    auto open_native = [](const void *raw) {
++                        const s_odst_ff_map_ctx *c = (const s_odst_ff_map_ctx *)raw;
++                        void *memory = user_interface_malloc_tracked(sizeof(c_load_survival_select_level_screen_message), 0, 0);
++                        if (memory)
++                        {
++                            c_load_survival_select_level_screen_message *load = new (memory) c_load_survival_select_level_screen_message(
++                                lobby_campaign_odst_string_id(_pregame_lobby_survival_odst_string_survival_select_level), c->controller,
++                                c->window, c->name, 1, c->campaign_id, c->map_id, c->insertion_point);
++                            load->set_parent_screen_index(c->parent_screen_index);
++                            ::user_interface_messaging_post(load);
++                        }
++                    };
++                    faber_map_picker_open(1, 2 /* firefight */, "FIREFIGHT", open_native, &ctx, sizeof(ctx));
++                    handled = true;
++                    break;
++                }
+                 void *memory = user_interface_malloc_tracked(sizeof(c_load_survival_select_level_screen_message), 0, 0);
+                 if (memory)
+                 {
 diff --git a/src/interfacelibxbox/gui_screen_start_menu.cpp b/src/interfacelibxbox/gui_screen_start_menu.cpp
 index c6635ae..ed7dd50 100644
 --- a/src/interfacelibxbox/gui_screen_start_menu.cpp
