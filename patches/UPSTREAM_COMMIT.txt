@@ -1,0 +1,2 @@
+upstream=https://github.com/summers-aaron/halo-3-odst
+commit=ee05873bf1df2ee67cb3359e6e5786027aa913dd
