@@ -33,7 +33,7 @@
 #define APP_SLUG         "faberodst"
 #define APP_TITLE        "HALO 3: ODST"
 #define APP_SUBTITLE     "FaberODST - Native Halo 3: ODST PC Port (Vulkan)"
-#define APP_VERSION      "0.5.0"
+#define APP_VERSION      "0.6.0"
 #define APP_ENGINE_NAME  "odst-native-vulkan"
 #define APP_ENGINE_EXE   "odst_probe.exe"
 #define APP_SHADER_PACK  "odst_shaders_performance.pack"
@@ -573,6 +573,87 @@ static int ensure_xenos_shader_pack(const char *exe_dir)
 	return g_st.xenos_pack_ready;
 }
 
+static void ensure_pc_hd_ini_defaults(const char *config_path)
+{
+	int sw = GetSystemMetrics(SM_CXSCREEN);
+	int sh = GetSystemMetrics(SM_CYSCREEN);
+	char res_str[32], buf[16384];
+	FILE *fp;
+	size_t n;
+
+	if (sw < 640 || sh < 480) { sw = 1920; sh = 1080; }
+	snprintf(res_str, sizeof(res_str), "%dx%d", sw, sh);
+
+	fp = fopen(config_path, "rb");
+	if (!fp)
+	{
+		fp = fopen(config_path, "wb");
+		if (fp)
+		{
+			fprintf(fp,
+				"[display]\r\n"
+				"window_mode = borderless\r\n"
+				"aspect_ratio = auto\r\n"
+				"resolution = %s\r\n"
+				"fps_cap = 120\r\n"
+				"vsync = 0\r\n"
+				"hd_text = 1\r\n"
+				"\r\n"
+				"[network]\r\n"
+				"lan = 1\r\n",
+				res_str);
+			fclose(fp);
+		}
+		return;
+	}
+	n = fread(buf, 1, sizeof(buf) - 1, fp);
+	fclose(fp);
+	buf[n] = '\0';
+
+	if (strstr(buf, "resolution = native") || strstr(buf, "resolution=native") ||
+		strstr(buf, "hd_text = 0") || strstr(buf, "hd_text=0") || !strstr(buf, "hd_text"))
+	{
+		char out[18432];
+		size_t oi = 0;
+		char *p = buf;
+		int saw_hd = 0;
+		out[0] = '\0';
+		while (*p && oi + 128 < sizeof(out))
+		{
+			char *nl = strchr(p, '\n');
+			size_t len = nl ? (size_t)(nl - p) : strlen(p);
+			char line[512];
+			if (len >= sizeof(line)) len = sizeof(line) - 1;
+			memcpy(line, p, len);
+			line[len] = '\0';
+			while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == ' ' || line[len - 1] == '\t'))
+				line[--len] = '\0';
+			if (_stricmp(line, "resolution = native") == 0 || _stricmp(line, "resolution=native") == 0)
+				oi += (size_t)snprintf(out + oi, sizeof(out) - oi, "resolution = %s\r\n", res_str);
+			else if (_stricmp(line, "hd_text = 0") == 0 || _stricmp(line, "hd_text=0") == 0)
+			{
+				oi += (size_t)snprintf(out + oi, sizeof(out) - oi, "hd_text = 1\r\n");
+				saw_hd = 1;
+			}
+			else
+			{
+				if (_strnicmp(line, "hd_text", 7) == 0) saw_hd = 1;
+				oi += (size_t)snprintf(out + oi, sizeof(out) - oi, "%s\r\n", line);
+			}
+			if (!nl) break;
+			p = nl + 1;
+		}
+		if (!saw_hd && oi + 32 < sizeof(out))
+			oi += (size_t)snprintf(out + oi, sizeof(out) - oi, "hd_text = 1\r\n");
+		fp = fopen(config_path, "wb");
+		if (fp)
+		{
+			fwrite(out, 1, oi, fp);
+			fclose(fp);
+		}
+	}
+}
+
 static int launch_real_engine(const char *exe_dir)
 {
 	char cmdline[1024], tmp[64];
@@ -607,10 +688,10 @@ static int launch_real_engine(const char *exe_dir)
 		SetEnvironmentVariableA("ODST_LIVE_ACCOUNT", live_acct);
 	if (!env_get("ODST_VULKAN", tmp, sizeof(tmp)))
 		SetEnvironmentVariableA("ODST_VULKAN", "1");
-	if (!env_get("ODST_WINDOW", tmp, sizeof(tmp)))
-		SetEnvironmentVariableA("ODST_WINDOW", "1");
 	if (g_st.xbox360_mode)
 	{
+		if (!env_get("ODST_WINDOW", tmp, sizeof(tmp)))
+			SetEnvironmentVariableA("ODST_WINDOW", "1");
 		ensure_xenos_shader_pack(exe_dir);
 		SetEnvironmentVariableA("ODST_FPS", "30");
 		SetEnvironmentVariableA("ODST_INTERPOLATE", "0");
@@ -641,9 +722,12 @@ static int launch_real_engine(const char *exe_dir)
 		else if (g_st.shader_pack_ready)
 			SetEnvironmentVariableA("ODST_SHADER_PACK", g_st.shader_pack_path);
 	}
-	else if (g_st.shader_pack_ready)
+	else
 	{
-		SetEnvironmentVariableA("ODST_SHADER_PACK", g_st.shader_pack_path);
+		/* PC mode: leave ODST_WINDOW unset so port_config.c reads halo3_odst.ini at native desktop res. */
+		ensure_pc_hd_ini_defaults(config_path);
+		if (g_st.shader_pack_ready)
+			SetEnvironmentVariableA("ODST_SHADER_PACK", g_st.shader_pack_path);
 	}
 	SetEnvironmentVariableA("HALO_DISABLE_SELF_UPDATE", "1");
 	if (!env_get("ODST_LIVE_SERVER", tmp, sizeof(tmp)))
@@ -869,6 +953,15 @@ int main(int argc, char **argv)
 	char exe_dir[640], xbox_maps_dir[700];
 	WNDCLASSA wc;
 	MSG msg;
+
+	{
+		HMODULE u32 = LoadLibraryA("user32.dll");
+		if (u32)
+		{
+			BOOL (WINAPI *dpi_fn)(void) = (BOOL (WINAPI *)(void))GetProcAddress(u32, "SetProcessDPIAware");
+			if (dpi_fn) dpi_fn();
+		}
+	}
 
 	for (i = 1; i < argc; i++)
 	{
