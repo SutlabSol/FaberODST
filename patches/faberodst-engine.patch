@@ -8438,10 +8438,10 @@ index 5d118b5..0df4143 100644
          const s_hopper_update_globals &globals = hopper_update_globals();
          if (globals.configuration_valid &&
 diff --git a/src/graphicslibxbox/render_method_submit.cpp b/src/graphicslibxbox/render_method_submit.cpp
-index 66cc26d..3337d1a 100644
+index 66cc26d..055e776 100644
 --- a/src/graphicslibxbox/render_method_submit.cpp
 +++ b/src/graphicslibxbox/render_method_submit.cpp
-@@ -1450,6 +1450,37 @@ extern "C" void render_method_submit_set_cached_state(c_rasterizer_xenon_memory
+@@ -1450,6 +1450,33 @@ extern "C" void render_method_submit_set_cached_state(c_rasterizer_xenon_memory
          rasterizer_set_alpha_test_enabled(0, 0);
  }
  // @address 0x171f30 render_method_submit_update_animated_state
@@ -8454,21 +8454,17 @@ index 66cc26d..3337d1a 100644
 +{
 +    if (faber_bridge_is_xbox360_pure())
 +        return false;
++    game_globals_storage *gg = tls_game_globals();
++    if (!gg)
++        return false;
 +    if (!port_get_faber_emblem_texture())
 +        return false;
-+    if (tls_game_globals()->options.game_mode == 3)
-+    {
-+        if (context == -1)
-+            return true;
-+        long local_user = player_get_user_from_controller(0);
-+        long local_player = (local_user != -1) ? player_index_from_user_index(local_user) : -1;
-+        long obj_player = object_get_player_index(context);
-+        return (obj_player == -1 || local_player == -1 || obj_player == local_player);
-+    }
-+    if (context == -1)
++    if (gg->options.game_mode == 3)
++        return true;
++    if (context == -1 || !tls_player_mapping_globals() || !tls_player_data())
 +        return false;
 +    long local_user = player_get_user_from_controller(0);
-+    if (local_user == -1)
++    if (local_user < 0 || local_user >= 4)
 +        return false;
 +    long local_player = player_index_from_user_index(local_user);
 +    if (local_player == -1)
@@ -8479,7 +8475,7 @@ index 66cc26d..3337d1a 100644
  bool render_method_submit_update_animated_state(long context, const c_render_method *render_method, long entry_point, bool force, bool set_sampler_state)
  {
      bool result = false;
-@@ -1494,6 +1525,22 @@ bool render_method_submit_update_animated_state(long context, const c_render_met
+@@ -1494,6 +1521,22 @@ bool render_method_submit_update_animated_state(long context, const c_render_met
                          }
                      }
                      c_rasterizer::x_last_sampler_textures[route->register_index] = -1;
@@ -8502,7 +8498,7 @@ index 66cc26d..3337d1a 100644
                      render_method_submit_set_bitmap_texture(c_rasterizer::get_device(), 0, route->register_index, texture->bitmap.index, bitmap_index);
                  }
                  if ((pass->vertex_constants.value >> 10) != 0 || (pass->pixel_constants.value >> 10) != 0)
-@@ -2167,6 +2214,12 @@ extern "C" void render_method_submit_get_extern_constant(long index, real_vector
+@@ -2167,6 +2210,12 @@ extern "C" void render_method_submit_get_extern_constant(long index, real_vector
              long color_index = (long)c_render_method_data::m_context_interface(c_render_method_data::m_context, color_function, -1);
              float alpha = c_render_method_data::m_context_interface(c_render_method_data::m_context, alpha_function, -1);
              render_method_submit_color(value, render_method_submit_player_color(color_index), alpha);
@@ -10340,3 +10336,24 @@ index 54ce173..6f9d426 100644
  static const s_arg_recording *pda_find_recording(long name)
  {
      const auto *ui = user_interface_shared_tag_globals_try_and_get();
+diff --git a/src/objectslibxbox/objects.cpp b/src/objectslibxbox/objects.cpp
+index 9fbfdb9..bd63d7d 100644
+--- a/src/objectslibxbox/objects.cpp
++++ b/src/objectslibxbox/objects.cpp
+@@ -837,11 +837,13 @@ long object_get_player_index(long object_index)
+     if (player_index == -1) {
+         s_object_header *header = object_header_get(object_index);
+         long controller_index = -1;
+-        if ((1 << header->object_type) & 1)
++        /* port: null-guard header/player_data/game_engine_globals when queried outside gameplay (e.g. UI shell) */
++        if (header && header->datum && ((1 << header->object_type) & 1))
+             controller_index = ((unit_datum *)header->datum)->unit.controller_player_index;
+-        if (controller_index != -1 && datum_try_and_get(player_data, controller_index))
++        if (controller_index != -1 && player_data && datum_try_and_get(player_data, controller_index))
+             player_index = controller_index;
+-        else if (game_engine_globals->game_engine_index >= 1 && game_engine_globals->game_engine_index <= 10 &&
++        else if (game_engine_globals && game_engine_globals->game_engine_index >= 1 &&
++            game_engine_globals->game_engine_index <= 10 &&
+             game_engines[game_engine_globals->game_engine_index])
+             player_index = current_game_engine()->object_get_emblem_player(object_index);
+     }

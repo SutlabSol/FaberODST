@@ -33,7 +33,7 @@
 #define APP_SLUG         "faberodst"
 #define APP_TITLE        "HALO 3: ODST"
 #define APP_SUBTITLE     "FaberODST - Native Halo 3: ODST PC Port (Vulkan)"
-#define APP_VERSION      "0.9.0"
+#define APP_VERSION      "0.9.1"
 #define APP_ENGINE_NAME  "odst-native-vulkan"
 #define APP_ENGINE_EXE   "odst_probe.exe"
 #define APP_SHADER_PACK  "odst_shaders_performance.pack"
