@@ -2,8 +2,13 @@
  * mcc_workshop_scanner.cpp
  *
  * Layer 1 Steam Workshop (app 976730), manual mods folder, retail MCC, and Xbox 360 v11
- * mode-filtered map scanner. Zero external dependencies; dynamically loads shell32/ole32
- * for the Win32 folder picker so probe link scripts need zero extra import libraries.
+ * mode-filtered map scanner.
+ *
+ * IMPORTANT: Inside halo3_probe.exe / odst_probe.exe, bare Win32 symbols such as
+ * GetFileAttributesA, FindFirstFileA, DeleteFileA, LoadLibraryA, and GetProcAddress are
+ * overridden by port/sdk/kernel/win32_windows.c (Xbox drive-letter path translator) and
+ * port/sdk/kernel/xapi_system.c (Waves DSP-only LoadLibraryA stub). ALL host Win32 calls
+ * in this unit MUST go through PORT_HOST_IMPORT (host_* -> __imp_* kernel32 imports).
  */
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
@@ -20,17 +25,30 @@
 #endif
 
 #ifdef _WIN32
-/* Minimal Win32 kernel32 declarations: avoids pulling the host Windows SDK <windows.h>
- * into builds whose -isystem path contains the Xbox-API stub windef.h/winnt.h. */
+#if defined(__has_include) && __has_include("kernel/win32_host.h")
+#include "kernel/win32_host.h"
+#elif !defined(PORT_HOST_IMPORT)
+#ifdef _WIN64
+#define PORT_HOST_IMPORT(ret, name, bytes, params) \
+    extern ret(*host_##name) params __asm__("__imp_" #name)
+#else
+#define PORT_HOST_IMPORT(ret, name, bytes, params) \
+    extern ret(__stdcall *host_##name) params __asm__("__imp__" #name "@" #bytes)
+#endif
+#endif
+
 extern "C" {
 typedef unsigned long mc_dword;
 typedef long mc_long;
 typedef int mc_bool;
+typedef wchar_t mc_wchar;
 typedef void *mc_handle;
 typedef void *mc_hmodule;
 typedef void *mc_hkey;
 typedef const char *mc_lpcstr;
 typedef char *mc_lpstr;
+typedef const mc_wchar *mc_lpcwstr;
+typedef mc_wchar *mc_lpwstr;
 typedef unsigned char *mc_lpbyte;
 typedef long long mc_lparam;
 
@@ -44,6 +62,9 @@ typedef long long mc_lparam;
 #define MC_HKEY_CURRENT_USER ((mc_hkey)(unsigned long long)0x80000001ULL)
 #define MC_KEY_READ 0x20019u
 #define MC_ERROR_SUCCESS 0L
+#define MC_WAIT_OBJECT_0 0u
+#define MC_INFINITE 0xFFFFFFFFu
+#define MC_CP_UTF8 65001u
 
 struct mc_filetime { mc_dword dwLowDateTime, dwHighDateTime; };
 struct mc_find_data_a {
@@ -54,14 +75,19 @@ struct mc_find_data_a {
     char cAlternateFileName[14];
 };
 
-__declspec(dllimport) mc_dword WINAPI GetFileAttributesA(mc_lpcstr lpFileName);
-__declspec(dllimport) mc_dword WINAPI GetEnvironmentVariableA(mc_lpcstr lpName, mc_lpstr lpBuffer, mc_dword nSize);
-__declspec(dllimport) mc_handle WINAPI FindFirstFileA(mc_lpcstr lpFileName, struct mc_find_data_a *lpFindFileData);
-__declspec(dllimport) mc_bool WINAPI FindNextFileA(mc_handle hFindFile, struct mc_find_data_a *lpFindFileData);
-__declspec(dllimport) mc_bool WINAPI FindClose(mc_handle hFindFile);
-__declspec(dllimport) mc_hmodule WINAPI LoadLibraryA(mc_lpcstr lpLibFileName);
-__declspec(dllimport) void *WINAPI GetProcAddress(mc_hmodule hModule, mc_lpcstr lpProcName);
-__declspec(dllimport) mc_bool WINAPI DeleteFileA(mc_lpcstr lpFileName);
+PORT_HOST_IMPORT(mc_dword, GetFileAttributesA, 4, (mc_lpcstr lpFileName));
+PORT_HOST_IMPORT(mc_dword, GetEnvironmentVariableA, 12, (mc_lpcstr lpName, mc_lpstr lpBuffer, mc_dword nSize));
+PORT_HOST_IMPORT(mc_handle, FindFirstFileA, 8, (mc_lpcstr lpFileName, struct mc_find_data_a *lpFindFileData));
+PORT_HOST_IMPORT(mc_bool, FindNextFileA, 8, (mc_handle hFindFile, struct mc_find_data_a *lpFindFileData));
+PORT_HOST_IMPORT(mc_bool, FindClose, 4, (mc_handle hFindFile));
+PORT_HOST_IMPORT(mc_hmodule, LoadLibraryA, 4, (mc_lpcstr lpLibFileName));
+PORT_HOST_IMPORT(void *, GetProcAddress, 8, (mc_hmodule hModule, mc_lpcstr lpProcName));
+PORT_HOST_IMPORT(mc_bool, DeleteFileA, 4, (mc_lpcstr lpFileName));
+PORT_HOST_IMPORT(mc_bool, CreateDirectoryA, 8, (mc_lpcstr lpPathName, void *lpSecurityAttributes));
+PORT_HOST_IMPORT(mc_handle, CreateThread, 24, (void *lpAttr, size_t dwStackSize, mc_dword (*lpStart)(void *), void *lpParam, mc_dword dwFlags, mc_dword *lpThreadId));
+PORT_HOST_IMPORT(mc_dword, WaitForSingleObject, 8, (mc_handle hHandle, mc_dword dwMilliseconds));
+PORT_HOST_IMPORT(mc_bool, CloseHandle, 4, (mc_handle hObject));
+PORT_HOST_IMPORT(int, WideCharToMultiByte, 32, (unsigned int CodePage, mc_dword dwFlags, mc_lpcwstr lpWideCharStr, int cchWideChar, mc_lpstr lpMultiByteStr, int cbMultiByte, mc_lpcstr lpDefaultChar, mc_bool *lpUsedDefaultChar));
 }
 #endif
 
@@ -90,6 +116,14 @@ static int str_starts_with_ci(const char *s, const char *prefix)
     return 1;
 }
 
+static int str_ends_with_ci(const char *s, const char *suffix)
+{
+    size_t ns = strlen(s);
+    size_t nx = strlen(suffix);
+    if (nx > ns) return 0;
+    return str_icmp(s + (ns - nx), suffix) == 0;
+}
+
 static void trim_trailing_seps(char *p)
 {
     size_t n = strlen(p);
@@ -110,7 +144,7 @@ static int dir_exists(const char *p)
 {
 #ifdef _WIN32
     if (!p || !p[0]) return 0;
-    mc_dword attr = GetFileAttributesA(p);
+    mc_dword attr = host_GetFileAttributesA(p);
     return (attr != MC_INVALID_FILE_ATTRIBUTES) && ((attr & MC_FILE_ATTRIBUTE_DIRECTORY) != 0);
 #else
     (void)p;
@@ -122,7 +156,7 @@ static int file_exists(const char *p)
 {
 #ifdef _WIN32
     if (!p || !p[0]) return 0;
-    mc_dword attr = GetFileAttributesA(p);
+    mc_dword attr = host_GetFileAttributesA(p);
     return (attr != MC_INVALID_FILE_ATTRIBUTES) && ((attr & MC_FILE_ATTRIBUTE_DIRECTORY) == 0);
 #else
     (void)p;
@@ -134,7 +168,7 @@ static void read_env_str(const char *name, char *out, size_t cap)
 {
     out[0] = '\0';
 #ifdef _WIN32
-    mc_dword n = GetEnvironmentVariableA(name, out, (mc_dword)cap);
+    mc_dword n = host_GetEnvironmentVariableA(name, out, (mc_dword)cap);
     if (n == 0 || n >= cap) out[0] = '\0';
 #else
     const char *v = getenv(name);
@@ -322,14 +356,14 @@ static int find_steam_subdir(const char *rel_suffix, char *out, size_t cap)
 #ifdef _WIN32
     char roots[4][512];
     int root_cnt = 0;
-    mc_hmodule adv = LoadLibraryA("advapi32.dll");
+    mc_hmodule adv = host_LoadLibraryA("advapi32.dll");
     if (adv) {
         typedef mc_long (WINAPI *fn_reg_open_t)(mc_hkey, mc_lpcstr, mc_dword, mc_dword, mc_hkey *);
         typedef mc_long (WINAPI *fn_reg_query_t)(mc_hkey, mc_lpcstr, mc_dword *, mc_dword *, mc_lpbyte, mc_dword *);
         typedef mc_long (WINAPI *fn_reg_close_t)(mc_hkey);
-        fn_reg_open_t pOpen = (fn_reg_open_t)GetProcAddress(adv, "RegOpenKeyExA");
-        fn_reg_query_t pQuery = (fn_reg_query_t)GetProcAddress(adv, "RegQueryValueExA");
-        fn_reg_close_t pClose = (fn_reg_close_t)GetProcAddress(adv, "RegCloseKey");
+        fn_reg_open_t pOpen = (fn_reg_open_t)host_GetProcAddress(adv, "RegOpenKeyExA");
+        fn_reg_query_t pQuery = (fn_reg_query_t)host_GetProcAddress(adv, "RegQueryValueExA");
+        fn_reg_close_t pClose = (fn_reg_close_t)host_GetProcAddress(adv, "RegCloseKey");
         mc_hkey hk = 0;
         if (pOpen && pQuery && pClose &&
             pOpen(MC_HKEY_CURRENT_USER, "Software\\Valve\\Steam", 0, MC_KEY_READ, &hk) == MC_ERROR_SUCCESS) {
@@ -395,6 +429,23 @@ static void workshop_ini_path(const char *saves_dir, char *out, size_t cap)
         snprintf(out, cap, "%s\\faber_workshop.ini", saves_dir);
     else
         snprintf(out, cap, "saves\\faber_workshop.ini");
+}
+
+static void write_override_ini(const char *saves_dir, const char *picked)
+{
+#ifdef _WIN32
+    if (saves_dir && saves_dir[0])
+        host_CreateDirectoryA(saves_dir, 0);
+    else
+        host_CreateDirectoryA("saves", 0);
+#endif
+    char ini[600];
+    workshop_ini_path(saves_dir, ini, sizeof(ini));
+    FILE *f = fopen(ini, "wb");
+    if (f) {
+        fprintf(f, "workshop_dir=%s\n", picked);
+        fclose(f);
+    }
 }
 
 static int read_override_ini(const char *saves_dir, char *out, size_t cap)
@@ -503,7 +554,7 @@ static void scan_dir_loose_maps(
     char pat[640];
     snprintf(pat, sizeof(pat), "%s\\*.map", dir);
     struct mc_find_data_a fd;
-    mc_handle h = FindFirstFileA(pat, &fd);
+    mc_handle h = host_FindFirstFileA(pat, &fd);
     if (h == MC_INVALID_HANDLE_VALUE) return;
     do {
         if (*cnt >= max_entries) break;
@@ -547,13 +598,183 @@ static void scan_dir_loose_maps(
         e->file_size_bytes = fsz;
         e->mode = mode;
         e->is_workshop = is_workshop;
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
+    } while (host_FindNextFileA(h, &fd));
+    host_FindClose(h);
 #else
     (void)dir; (void)mod_title; (void)is_workshop; (void)expect_mcc_v13;
     (void)expected_eng; (void)engine_name; (void)filter_mode; (void)out; (void)cnt; (void)max_entries;
 #endif
 }
+
+/* ---- STA-thread modern IFileOpenDialog folder picker (with SHBrowseForFolderA fallback) ---- */
+
+#ifdef _WIN32
+struct mc_guid {
+    mc_dword Data1;
+    unsigned short Data2;
+    unsigned short Data3;
+    unsigned char Data4[8];
+};
+
+struct mc_com_obj {
+    void **vtbl;
+};
+
+static int run_win32_folder_picker_sta(char *out_path, size_t cap)
+{
+    if (out_path && cap) out_path[0] = '\0';
+
+    typedef mc_long (WINAPI *fn_co_init_t)(void *, mc_dword);
+    typedef void (WINAPI *fn_co_uninit_t)(void);
+    typedef mc_long (WINAPI *fn_co_create_t)(const struct mc_guid *, void *, mc_dword, const struct mc_guid *, void **);
+    typedef void (WINAPI *fn_cotaskfree_t)(void *);
+    typedef void *(WINAPI *fn_get_fg_t)(void);
+    typedef mc_bool (WINAPI *fn_clip_cursor_t)(const void *);
+
+    mc_hmodule ole = host_LoadLibraryA("ole32.dll");
+    mc_hmodule usr = host_LoadLibraryA("user32.dll");
+    fn_co_init_t pCoInit = ole ? (fn_co_init_t)host_GetProcAddress(ole, "CoInitializeEx") : 0;
+    fn_co_uninit_t pCoUninit = ole ? (fn_co_uninit_t)host_GetProcAddress(ole, "CoUninitialize") : 0;
+    fn_co_create_t pCoCreate = ole ? (fn_co_create_t)host_GetProcAddress(ole, "CoCreateInstance") : 0;
+    fn_cotaskfree_t pCoFree = ole ? (fn_cotaskfree_t)host_GetProcAddress(ole, "CoTaskMemFree") : 0;
+    fn_get_fg_t pGetFg = usr ? (fn_get_fg_t)host_GetProcAddress(usr, "GetForegroundWindow") : 0;
+    fn_clip_cursor_t pClip = usr ? (fn_clip_cursor_t)host_GetProcAddress(usr, "ClipCursor") : 0;
+
+    if (pClip) pClip(0);
+    void *hwnd = pGetFg ? pGetFg() : 0;
+
+    mc_long hr_co = pCoInit ? pCoInit(0, 2u /* COINIT_APARTMENTTHREADED */) : -1L;
+    int got_dir = 0;
+
+    /* Primary: Vista+ IFileOpenDialog (FOS_PICKFOLDERS) */
+    if (pCoCreate && pCoFree) {
+        static const struct mc_guid clsid_fod = {
+            0xDC1C5A9Cu, 0xE88Au, 0x4DDEu, { 0xA5u, 0xA1u, 0x60u, 0xF8u, 0x2Au, 0x20u, 0xAEu, 0xF7u }
+        };
+        static const struct mc_guid iid_fod = {
+            0xD57C7288u, 0xD4ADu, 0x4768u, { 0xBEu, 0x02u, 0x9Du, 0x96u, 0x95u, 0x32u, 0xD9u, 0x60u }
+        };
+        struct mc_com_obj *dlg = 0;
+        mc_long hr = pCoCreate(&clsid_fod, 0, 1u /* CLSCTX_INPROC_SERVER */, &iid_fod, (void **)&dlg);
+        if (hr >= 0 && dlg && dlg->vtbl) {
+            typedef unsigned long (WINAPI *fn_release_t)(struct mc_com_obj *);
+            typedef mc_long (WINAPI *fn_show_t)(struct mc_com_obj *, void *);
+            typedef mc_long (WINAPI *fn_set_opts_t)(struct mc_com_obj *, mc_dword);
+            typedef mc_long (WINAPI *fn_set_title_t)(struct mc_com_obj *, mc_lpcwstr);
+            typedef mc_long (WINAPI *fn_get_result_t)(struct mc_com_obj *, struct mc_com_obj **);
+            typedef mc_long (WINAPI *fn_get_disp_t)(struct mc_com_obj *, mc_dword, mc_lpwstr *);
+
+            fn_set_opts_t pSetOpts = (fn_set_opts_t)dlg->vtbl[9];
+            fn_set_title_t pSetTitle = (fn_set_title_t)dlg->vtbl[17];
+            fn_show_t pShow = (fn_show_t)dlg->vtbl[3];
+            fn_get_result_t pGetResult = (fn_get_result_t)dlg->vtbl[20];
+            fn_release_t pRelDlg = (fn_release_t)dlg->vtbl[2];
+
+            pSetOpts(dlg, 0x20u /* FOS_PICKFOLDERS */ | 0x40u /* FOS_FORCEFILESYSTEM */ | 0x800u /* FOS_PATHMUSTEXIST */);
+            pSetTitle(dlg, L"Select Steam Workshop / MCC Mods Folder (976730)");
+            mc_long hr_show = pShow(dlg, hwnd);
+            if (hr_show >= 0) {
+                struct mc_com_obj *item = 0;
+                if (pGetResult(dlg, &item) >= 0 && item && item->vtbl) {
+                    fn_get_disp_t pGetDisp = (fn_get_disp_t)item->vtbl[5];
+                    fn_release_t pRelItem = (fn_release_t)item->vtbl[2];
+                    mc_lpwstr wpath = 0;
+                    if (pGetDisp(item, 0x80058000u /* SIGDN_FILESYSPATH */, &wpath) >= 0 && wpath) {
+                        int n = host_WideCharToMultiByte(MC_CP_UTF8, 0, wpath, -1, out_path, (int)cap, 0, 0);
+                        pCoFree(wpath);
+                        if (n > 0 && out_path[0]) {
+                            norm_slashes(out_path);
+                            trim_trailing_seps(out_path);
+                            got_dir = 1;
+                        }
+                    }
+                    pRelItem(item);
+                }
+                pRelDlg(dlg);
+                if (pCoUninit && (hr_co == 0L || hr_co == 1L))
+                    pCoUninit();
+                return got_dir;
+            }
+            pRelDlg(dlg);
+            /* HRESULT_FROM_WIN32(ERROR_CANCELLED) == 0x800704C7 */
+            if ((mc_dword)hr_show == 0x800704C7u) {
+                if (pCoUninit && (hr_co == 0L || hr_co == 1L))
+                    pCoUninit();
+                return 0;
+            }
+        }
+    }
+
+    /* Fallback: SHBrowseForFolderA */
+    typedef struct {
+        void *hwndOwner;
+        void *pidlRoot;
+        mc_lpstr pszDisplayName;
+        mc_lpcstr lpszTitle;
+        unsigned int ulFlags;
+        void *lpfn;
+        mc_lparam lParam;
+        int iImage;
+    } fb_browse_info_a;
+    typedef void *(WINAPI *fn_browse_t)(fb_browse_info_a *);
+    typedef mc_bool (WINAPI *fn_get_path_t)(void *, mc_lpstr);
+
+    mc_hmodule sh32 = host_LoadLibraryA("shell32.dll");
+    fn_browse_t pBrowse = sh32 ? (fn_browse_t)host_GetProcAddress(sh32, "SHBrowseForFolderA") : 0;
+    fn_get_path_t pGetPath = sh32 ? (fn_get_path_t)host_GetProcAddress(sh32, "SHGetPathFromIDListA") : 0;
+    if (pBrowse && pGetPath) {
+        char display[MC_MAX_PATH] = "";
+        char picked[MC_MAX_PATH] = "";
+        fb_browse_info_a bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.hwndOwner = hwnd;
+        bi.pszDisplayName = display;
+        bi.lpszTitle = "Select Steam Workshop / MCC Mods Folder (976730)";
+        bi.ulFlags = 0x0001u | 0x0040u; /* BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE */
+        void *pidl = pBrowse(&bi);
+        if (pidl) {
+            mc_bool ok = pGetPath(pidl, picked);
+            if (pCoFree) pCoFree(pidl);
+            if (ok && picked[0]) {
+                norm_slashes(picked);
+                trim_trailing_seps(picked);
+                snprintf(out_path, cap, "%s", picked);
+                got_dir = 1;
+            }
+        }
+    }
+
+    if (pCoUninit && (hr_co == 0L || hr_co == 1L))
+        pCoUninit();
+    return got_dir;
+}
+
+struct s_pick_async_state {
+    volatile int state; /* 0 = idle, 1 = running, 2 = ok, 3 = cancel/fail */
+    char saves_dir[512];
+    char picked[512];
+    mc_handle thread;
+};
+
+static struct s_pick_async_state g_pick;
+
+static mc_dword pick_worker_proc(void *arg)
+{
+    (void)arg;
+    char buf[512];
+    buf[0] = '\0';
+    int ok = run_win32_folder_picker_sta(buf, sizeof(buf));
+    if (ok && buf[0]) {
+        snprintf(g_pick.picked, sizeof(g_pick.picked), "%s", buf);
+        write_override_ini(g_pick.saves_dir, buf);
+        __atomic_store_n(&g_pick.state, 2, __ATOMIC_RELEASE);
+    } else {
+        g_pick.picked[0] = '\0';
+        __atomic_store_n(&g_pick.state, 3, __ATOMIC_RELEASE);
+    }
+    return 0u;
+}
+#endif
 
 } // namespace
 
@@ -583,14 +804,37 @@ extern "C" void mcc_workshop_resolve_dirs(const char *engine_name, struct s_mcc_
         }
     }
 
+    const int is_odst = (engine_name && str_icmp(engine_name, "Halo3ODST") == 0);
+    const char *game_sub = is_odst ? "halo3odst" : "halo3";
     char env_mcc[512];
     read_env_str("HALO_FABER_MCC_DIR", env_mcc, sizeof(env_mcc));
     norm_slashes(env_mcc);
     trim_trailing_seps(env_mcc);
     if (env_mcc[0] && dir_exists(env_mcc)) {
-        snprintf(out_dirs->mcc_game_dir, sizeof(out_dirs->mcc_game_dir), "%s", env_mcc);
+        /* FaberOnline passes ...\halo3\maps; normalize to the parent game dir when <parent>\maps exists
+         * so maps\*.map, maps\shared.map, and fmod\pc\*.fsb all resolve cleanly. */
+        if (str_ends_with_ci(env_mcc, "\\maps")) {
+            char parent[512];
+            snprintf(parent, sizeof(parent), "%s", env_mcc);
+            size_t len = strlen(parent);
+            if (len > 5u) parent[len - 5u] = '\0';
+            char check_maps[560];
+            snprintf(check_maps, sizeof(check_maps), "%s\\maps", parent);
+            if (dir_exists(check_maps))
+                snprintf(out_dirs->mcc_game_dir, sizeof(out_dirs->mcc_game_dir), "%s", parent);
+            else
+                snprintf(out_dirs->mcc_game_dir, sizeof(out_dirs->mcc_game_dir), "%s", env_mcc);
+        } else {
+            char sub_game[560], sub_maps[580];
+            snprintf(sub_game, sizeof(sub_game), "%s\\%s", env_mcc, game_sub);
+            snprintf(sub_maps, sizeof(sub_maps), "%s\\maps", sub_game);
+            if (dir_exists(sub_maps))
+                snprintf(out_dirs->mcc_game_dir, sizeof(out_dirs->mcc_game_dir), "%s", sub_game);
+            else
+                snprintf(out_dirs->mcc_game_dir, sizeof(out_dirs->mcc_game_dir), "%s", env_mcc);
+        }
     } else {
-        const char *sub = (str_icmp(engine_name, "Halo3ODST") == 0)
+        const char *sub = is_odst
             ? "steamapps\\common\\Halo The Master Chief Collection\\halo3odst"
             : "steamapps\\common\\Halo The Master Chief Collection\\halo3";
         find_steam_subdir(sub, out_dirs->mcc_game_dir, sizeof(out_dirs->mcc_game_dir));
@@ -615,50 +859,11 @@ extern "C" int mcc_workshop_pick_and_save_override_dir(const char *saves_dir, ch
 {
     if (out_path && cap) out_path[0] = '\0';
 #ifdef _WIN32
-    typedef struct {
-        void *hwndOwner;
-        void *pidlRoot;
-        mc_lpstr pszDisplayName;
-        mc_lpcstr lpszTitle;
-        unsigned int ulFlags;
-        void *lpfn;
-        mc_lparam lParam;
-        int iImage;
-    } fb_browse_info_a;
-    typedef void *(WINAPI *fn_browse_t)(fb_browse_info_a *);
-    typedef mc_bool (WINAPI *fn_get_path_t)(void *, mc_lpstr);
-    typedef void (WINAPI *fn_cotaskfree_t)(void *);
-
-    mc_hmodule sh32 = LoadLibraryA("shell32.dll");
-    mc_hmodule ole = LoadLibraryA("ole32.dll");
-    if (!sh32) return 0;
-    fn_browse_t pBrowse = (fn_browse_t)GetProcAddress(sh32, "SHBrowseForFolderA");
-    fn_get_path_t pGetPath = (fn_get_path_t)GetProcAddress(sh32, "SHGetPathFromIDListA");
-    fn_cotaskfree_t pFree = ole ? (fn_cotaskfree_t)GetProcAddress(ole, "CoTaskMemFree") : 0;
-    if (!pBrowse || !pGetPath) return 0;
-
-    char display[MC_MAX_PATH] = "";
-    char picked[MC_MAX_PATH] = "";
-    fb_browse_info_a bi;
-    memset(&bi, 0, sizeof(bi));
-    bi.pszDisplayName = display;
-    bi.lpszTitle = "Select Steam Workshop / MCC Mods Folder (976730)";
-    bi.ulFlags = 0x0001u | 0x0040u; /* BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE */
-    void *pidl = pBrowse(&bi);
-    if (!pidl) return 0;
-    mc_bool ok = pGetPath(pidl, picked);
-    if (pFree) pFree(pidl);
+    char picked[512];
+    picked[0] = '\0';
+    int ok = run_win32_folder_picker_sta(picked, sizeof(picked));
     if (!ok || !picked[0]) return 0;
-    norm_slashes(picked);
-    trim_trailing_seps(picked);
-
-    char ini[600];
-    workshop_ini_path(saves_dir, ini, sizeof(ini));
-    FILE *f = fopen(ini, "wb");
-    if (f) {
-        fprintf(f, "workshop_dir=%s\n", picked);
-        fclose(f);
-    }
+    write_override_ini(saves_dir, picked);
     if (out_path && cap)
         snprintf(out_path, cap, "%s", picked);
     return 1;
@@ -668,12 +873,68 @@ extern "C" int mcc_workshop_pick_and_save_override_dir(const char *saves_dir, ch
 #endif
 }
 
+extern "C" void mcc_workshop_pick_dir_begin(const char *saves_dir)
+{
+#ifdef _WIN32
+    int st = __atomic_load_n(&g_pick.state, __ATOMIC_ACQUIRE);
+    if (st == 1) return;
+    if (g_pick.thread) {
+        host_WaitForSingleObject(g_pick.thread, MC_INFINITE);
+        host_CloseHandle(g_pick.thread);
+        g_pick.thread = 0;
+    }
+    snprintf(g_pick.saves_dir, sizeof(g_pick.saves_dir), "%s", saves_dir ? saves_dir : "");
+    g_pick.picked[0] = '\0';
+    __atomic_store_n(&g_pick.state, 1, __ATOMIC_RELEASE);
+    mc_dword tid = 0;
+    mc_handle th = host_CreateThread(0, 0, pick_worker_proc, 0, 0, &tid);
+    if (!th) {
+        /* Fallback synchronously if thread creation fails. */
+        pick_worker_proc(0);
+    } else {
+        g_pick.thread = th;
+    }
+#else
+    (void)saves_dir;
+#endif
+}
+
+extern "C" int mcc_workshop_pick_dir_poll(char *out_path, size_t cap)
+{
+    if (out_path && cap) out_path[0] = '\0';
+#ifdef _WIN32
+    int st = __atomic_load_n(&g_pick.state, __ATOMIC_ACQUIRE);
+    if (st == 0 || st == 1) return 0;
+    if (g_pick.thread) {
+        host_WaitForSingleObject(g_pick.thread, MC_WAIT_OBJECT_0 + 5000u);
+        host_CloseHandle(g_pick.thread);
+        g_pick.thread = 0;
+    }
+    int res = (st == 2) ? 1 : -1;
+    if (res == 1 && out_path && cap)
+        snprintf(out_path, cap, "%s", g_pick.picked);
+    __atomic_store_n(&g_pick.state, 0, __ATOMIC_RELEASE);
+    return res;
+#else
+    return 0;
+#endif
+}
+
+extern "C" int mcc_workshop_pick_dir_is_busy(void)
+{
+#ifdef _WIN32
+    return (__atomic_load_n(&g_pick.state, __ATOMIC_ACQUIRE) == 1) ? 1 : 0;
+#else
+    return 0;
+#endif
+}
+
 extern "C" void mcc_workshop_clear_override_dir(const char *saves_dir)
 {
     char ini[600];
     workshop_ini_path(saves_dir, ini, sizeof(ini));
 #ifdef _WIN32
-    DeleteFileA(ini);
+    host_DeleteFileA(ini);
 #else
     remove(ini);
 #endif
@@ -696,7 +957,7 @@ extern "C" int mcc_workshop_scan(
         char pat[640];
         snprintf(pat, sizeof(pat), "%s\\*", dirs->workshop_dir);
         struct mc_find_data_a fd;
-        mc_handle h = FindFirstFileA(pat, &fd);
+        mc_handle h = host_FindFirstFileA(pat, &fd);
         if (h != MC_INVALID_HANDLE_VALUE) {
             do {
                 if (cnt >= max_entries) break;
@@ -752,8 +1013,8 @@ extern "C" int mcc_workshop_scan(
                     }
                 }
                 free(mi);
-            } while (FindNextFileA(h, &fd));
-            FindClose(h);
+            } while (host_FindNextFileA(h, &fd));
+            host_FindClose(h);
         }
         /* Also allow loose .map files placed directly in a manual custom mods folder. */
         scan_dir_loose_maps(dirs->workshop_dir, "Custom Mods", 1, 1, expected_eng, engine_name, filter_mode, out_entries, &cnt, max_entries);

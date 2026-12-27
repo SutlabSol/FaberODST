@@ -45,6 +45,12 @@ void mcc_workshop_resolve_dirs(const char *engine_name, struct s_mcc_dirs *out_d
 /* Open native Win32 folder picker, save override to <saves_dir>\faber_workshop.ini. Returns 1 if chosen. */
 int mcc_workshop_pick_and_save_override_dir(const char *saves_dir, char *out_path, size_t cap);
 
+/* Asynchronous STA-thread Win32 folder picker for non-blocking in-game UI.
+ * poll() returns: 0 = idle or still open, 1 = picked & saved to faber_workshop.ini, -1 = cancelled/failed. */
+void mcc_workshop_pick_dir_begin(const char *saves_dir);
+int mcc_workshop_pick_dir_poll(char *out_path, size_t cap);
+int mcc_workshop_pick_dir_is_busy(void);
+
 /* Clear manual override in <saves_dir>\faber_workshop.ini and revert to auto-detect. */
 void mcc_workshop_clear_override_dir(const char *saves_dir);
 

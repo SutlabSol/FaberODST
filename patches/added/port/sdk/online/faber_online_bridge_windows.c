@@ -126,64 +126,112 @@ typedef struct {
     unsigned int points;
 } fb_ach_def;
 
-/* Halo 3 catalog with numeric Xbox achievement IDs (0x06..0x3E) matching mcc_catalog.js */
+/* Halo 3 catalog: 49 retail Xbox 360 base SPA achievements (1,000G) + 4 Vidmasters (0G) */
 static const fb_ach_def k_h3_achs[] = {
-    { 0x06, "h3_sierra", "landfall", 25 },
-    { 0x07, "h3_crows_nest", "holdout", 25 },
-    { 0x08, "h3_tsavo", "the road", 25 },
+    { 0x06, "h3_sierra", "landfall", 20 },
+    { 0x07, "h3_crows_nest", "holdout", 20 },
+    { 0x08, "h3_tsavo", "the road", 20 },
     { 0x09, "h3_storm", "assault", 30 },
-    { 0x0A, "h3_floodgate", "cleansing", 25 },
-    { 0x0B, "h3_ark", "refuge", 35 },
-    { 0x0C, "h3_covenant", "last stand", 35 },
-    { 0x0D, "h3_cortana", "the key", 30 },
-    { 0x0E, "h3_halo", "return", 40 },
-    { 0x10, "h3_normal", "campaign complete: normal", 25 },
-    { 0x11, "h3_heroic", "campaign complete: heroic", 45 },
-    { 0x12, "h3_legendary", "finish the fight", 80 },
-    { 0x33, "h3_devastating", "devastating", 50 },
-    { 0x34, "h3_laso", "headhunter", 60 },
-    { 0x36, "h3_vid_annual", "annual", 50 },
-    { 0x37, "h3_vid_lightswitch", "lightswitch", 30 },
-    { 0x38, "h3_vid_brainpan", "brainpan", 35 },
-    { 0x39, "h3_vid_seven", "7 on the 7th", 25 },
-    { 0x13, "h3_skulls_all", "skull collector", 40 },
-    { 0x14, "h3_who_needs", "who needs them", 20 },
-    { 0x15, "h3_graduate", "graduate", 20 },
-    { 0x16, "h3_skill_40", "spartan officer", 50 },
-    { 0x17, "h3_overkill", "overkill", 30 },
-    { 0x18, "h3_steppin_razor", "steppin", 30 },
-    { 0x19, "h3_two_for_one", "two for one", 30 },
-    { 0x1A, "h3_next_time", "maybe next time", 25 },
-    { 0x1B, "h3_perfection", "flawless victory", 45 },
-    { 0x1F, "h3_forge_pub", "architect of valhalla", 40 },
+    { 0x0A, "h3_floodgate", "cleansing", 30 },
+    { 0x0B, "h3_ark", "refuge", 30 },
+    { 0x0C, "h3_covenant", "last stand", 40 },
+    { 0x0D, "h3_cortana", "the key", 40 },
+    { 0x0E, "h3_halo", "return", 50 },
+    { 0x10, "h3_normal", "campaign complete:  normal", 125 },
+    { 0x11, "h3_heroic", "campaign complete:  heroic", 125 },
+    { 0x12, "h3_legendary", "campaign complete:  legendary", 125 },
+    { 0x13, "h3_skull_iron", "iron", 10 },
+    { 0x14, "h3_skull_black_eye", "black eye", 10 },
+    { 0x15, "h3_skull_tough_luck", "tough luck", 10 },
+    { 0x16, "h3_skull_catch", "catch", 10 },
+    { 0x17, "h3_skull_fog", "fog", 10 },
+    { 0x18, "h3_skull_famine", "famine", 10 },
+    { 0x19, "h3_skull_thunderstorm", "thunderstorm", 10 },
+    { 0x1A, "h3_skull_tilt", "tilt", 10 },
+    { 0x1B, "h3_skull_mythic", "mythic", 10 },
+    { 0x1F, "h3_graduate", "graduate", 10 },
+    { 0x20, "h3_unsc_spartan", "unsc spartan", 15 },
+    { 0x21, "h3_skill_40", "spartan officer", 25 },
+    { 0x22, "h3_two_for_one", "two for one", 5 },
+    { 0x23, "h3_too_close", "too close to the sun", 5 },
+    { 0x24, "h3_triple_kill", "triple kill", 5 },
+    { 0x25, "h3_overkill", "overkill", 5 },
+    { 0x26, "h3_lee_r_wilson", "lee r wilson", 5 },
+    { 0x28, "h3_some_chop", "some chop", 5 },
+    { 0x2A, "h3_killing_frenzy", "killing frenzy", 5 },
+    { 0x2B, "h3_steppin_razor", "steppin", 5 },
+    { 0x2C, "h3_mongoose_mowdown", "mongoose mowdown", 5 },
+    { 0x2D, "h3_up_close", "up close and personal", 5 },
+    { 0x2E, "h3_pink_mist", "fear the pink mist", 5 },
+    { 0x30, "h3_headshot_honcho", "headshot honcho", 5 },
+    { 0x31, "h3_used_car", "used car salesman", 5 },
+    { 0x33, "h3_marathon_man", "marathon man", 40 },
+    { 0x34, "h3_mvp", "mvp", 5 },
+    { 0x35, "h3_next_time", "maybe next time", 5 },
+    { 0x36, "h3_meta_guerilla", "guerilla", 10 },
+    { 0x37, "h3_meta_demon", "demon", 10 },
+    { 0x38, "h3_meta_cavalier", "cavalier", 10 },
+    { 0x39, "h3_meta_askar", "askar", 10 },
+    { 0x3A, "h3_meta_exterminator", "exterminator", 10 },
+    { 0x3B, "h3_meta_ranger", "ranger", 10 },
+    { 0x3C, "h3_meta_vanguard", "vanguard", 10 },
+    { 0x3D, "h3_meta_orpheus", "orpheus", 10 },
+    { 0x3E, "h3_meta_reclaimer", "reclaimer", 10 },
+    { 0x56, "h3_vid_lightswitch", "lightswitch", 0 },
+    { 0x57, "h3_vid_seven", "7 on the 7th", 0 },
+    { 0x58, "h3_vid_annual", "annual", 0 },
+    { 0x59, "h3_vid_brainpan", "brainpan", 0 },
 };
 
-/* ODST catalog with numeric Xbox achievement IDs (0x3F..0x6D) matching mcc_catalog.js */
+/* ODST catalog: all 47 retail Xbox 360 SPA achievements (0x3F..0x6D, exactly 1,000G) */
 static const fb_ach_def k_odst_achs[] = {
-    { 0x49, "odst_tayari", "tayari plaza", 25 },
-    { 0x4A, "odst_uplift", "uplift reserve", 25 },
-    { 0x4B, "odst_kizingo", "kizingo boulevard", 25 },
-    { 0x4C, "odst_alpha", "oni alpha site", 25 },
-    { 0x4D, "odst_nmpd", "nmpd hq", 25 },
-    { 0x4E, "odst_kikowani", "kikowani station", 25 },
-    { 0x4F, "odst_data_hive", "data hive", 30 },
-    { 0x50, "odst_coastal", "coastal highway", 30 },
-    { 0x51, "odst_legendary", "like a boss", 80 },
-    { 0x52, "odst_smooth_jazz", "smooth jazz", 20 },
-    { 0x53, "odst_logs_10", "listener", 20 },
-    { 0x57, "odst_logs_20", "investigator", 30 },
-    { 0x5D, "odst_audiophile", "audiophile", 60 },
-    { 0x6B, "odst_vid_endure", "endure", 60 },
-    { 0x6C, "odst_vid_deja_vu", "deja vu", 60 },
-    { 0x6D, "odst_vid_classic", "classic", 60 },
-    { 0x5E, "odst_ff_crater", "crater", 50 },
-    { 0x5F, "odst_ff_lost", "lost platoon", 50 },
-    { 0x60, "odst_ff_rally", "rally point", 50 },
-    { 0x61, "odst_ff_security", "security zone", 50 },
-    { 0x62, "odst_ff_alpha", "alpha site", 50 },
-    { 0x63, "odst_ff_windward", "windward", 50 },
-    { 0x64, "odst_ff_chasm", "chasm ten", 50 },
-    { 0x65, "odst_ff_last_exit", "last exit", 50 },
+    { 0x3F, "odst_heal_up", "heal up", 5 },
+    { 0x40, "odst_tourist", "tourist", 5 },
+    { 0x41, "odst_dark_times", "dark times", 5 },
+    { 0x42, "odst_boom_headshot", "boom, headshot", 5 },
+    { 0x43, "odst_stunning", "stunning", 5 },
+    { 0x44, "odst_ewww_sticky", "ewww, sticky", 5 },
+    { 0x45, "odst_my_clothes", "my clothes", 5 },
+    { 0x46, "odst_pink_deadly", "pink and deadly", 5 },
+    { 0x47, "odst_trading_down", "trading down", 5 },
+    { 0x48, "odst_headcase", "headcase", 5 },
+    { 0x49, "odst_tayari", "tayari plaza", 30 },
+    { 0x4A, "odst_uplift", "uplift reserve", 30 },
+    { 0x4B, "odst_kizingo", "kizingo boulevard", 30 },
+    { 0x4C, "odst_alpha", "oni alpha site", 30 },
+    { 0x4D, "odst_nmpd", "nmpd hq", 30 },
+    { 0x4E, "odst_kikowani", "kikowani station", 30 },
+    { 0x4F, "odst_data_hive", "data hive", 50 },
+    { 0x50, "odst_coastal", "coastal highway", 50 },
+    { 0x51, "odst_normal", "campaign complete: normal", 100 },
+    { 0x52, "odst_heroic", "campaign complete: heroic", 100 },
+    { 0x53, "odst_legendary", "campaign complete: legendary", 100 },
+    { 0x54, "odst_junior_detective", "junior detective", 10 },
+    { 0x55, "odst_gumshoe", "gumshoe", 10 },
+    { 0x56, "odst_super_sleuth", "super sleuth", 10 },
+    { 0x57, "odst_wraith_killer", "wraith killer", 5 },
+    { 0x58, "odst_both_tubes", "both tubes", 5 },
+    { 0x59, "odst_laser_blaster", "laser blaster", 5 },
+    { 0x5A, "odst_dome_inspector", "dome inspector", 5 },
+    { 0x5B, "odst_i_like_fire", "i like fire", 5 },
+    { 0x5C, "odst_good_samaritan", "good samaritan", 20 },
+    { 0x5D, "odst_naughty", "naughty naughty", 5 },
+    { 0x5E, "odst_listener", "listener", 5 },
+    { 0x5F, "odst_tuned_in", "tuned in", 15 },
+    { 0x60, "odst_all_ears", "all ears", 30 },
+    { 0x61, "odst_audiophile", "audiophile", 75 },
+    { 0x62, "odst_be_like_marty", "be like marty", 10 },
+    { 0x63, "odst_ff_crater", "firefight: crater", 10 },
+    { 0x64, "odst_ff_lost", "firefight: lost platoon", 10 },
+    { 0x65, "odst_ff_rally", "firefight: rally point", 10 },
+    { 0x66, "odst_ff_security", "firefight: security zone", 10 },
+    { 0x67, "odst_ff_alpha", "firefight: alpha site", 10 },
+    { 0x68, "odst_ff_windward", "firefight: windward", 10 },
+    { 0x69, "odst_ff_chasm", "firefight: chasm ten", 10 },
+    { 0x6A, "odst_ff_last_exit", "firefight: last exit", 10 },
+    { 0x6B, "odst_vid_classic", "classic", 25 },
+    { 0x6C, "odst_vid_endure", "endure", 25 },
+    { 0x6D, "odst_vid_deja_vu", "deja vu", 25 },
 };
 
 static struct {
@@ -241,10 +289,31 @@ static struct {
     struct fb_online_lobby lobbies[FB_MAX_ONLINE_LOBBIES];
     int lobby_count;
 
-    unsigned char unlocked[32];
+    unsigned char unlocked[64];
+    unsigned int spa_unlocked_ids[64];
+    int spa_unlocked_count;
+    int spa_gamerscore;
+    int spa_backfilled;
+    unsigned long last_spa_poll_ms;
     void *lite_dll;
     const struct fl_api_v1 *lite_api;
 } g_fb;
+
+static void fb_ach_refresh_spa(int sync_if_changed);
+
+static int fb_record_spa_id_locked(unsigned int ach_id)
+{
+    int i;
+    if (ach_id == 0) return 0;
+    for (i = 0; i < g_fb.spa_unlocked_count; i++) {
+        if (g_fb.spa_unlocked_ids[i] == ach_id) return 0;
+    }
+    if (g_fb.spa_unlocked_count < 64) {
+        g_fb.spa_unlocked_ids[g_fb.spa_unlocked_count++] = ach_id;
+        return 1;
+    }
+    return 0;
+}
 
 static __SIZE_TYPE__ fb_strlen(const char *s)
 {
@@ -731,6 +800,7 @@ static void fb_load_identity_and_hubs(void)
     if (g_fb.progress_file[0] && fb_read_file_text(g_fb.progress_file, buf, sizeof(buf))) {
         unsigned int total = 0;
         const fb_ach_def *defs = fb_catalog(&total);
+        const char *p;
         for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
             char needle[64];
             needle[0] = 0;
@@ -739,23 +809,52 @@ static void fb_load_identity_and_hubs(void)
             fb_append(needle, sizeof(needle), "\":true");
             if (fb_contains_i(buf, needle)) g_fb.unlocked[i] = 1;
         }
+        p = buf;
+        while (*p) {
+            if (fb_startswith(p, "\"spa_gamerscore\":")) {
+                const char *q = p + 17;
+                int v = fb_parse_int(&q);
+                if (v > g_fb.spa_gamerscore) g_fb.spa_gamerscore = v;
+                if (v > g_fb.game_gamerscore) g_fb.game_gamerscore = v;
+            } else if (fb_startswith(p, "\"spa_unlocked\":[")) {
+                const char *q = p + 16;
+                while (*q && *q != ']') {
+                    while (*q == ' ' || *q == '\t' || *q == ',') q++;
+                    if (*q >= '0' && *q <= '9') {
+                        int id = fb_parse_int(&q);
+                        if (id > 0) fb_record_spa_id_locked((unsigned int)id);
+                    } else {
+                        break;
+                    }
+                }
+            }
+            p++;
+        }
     }
 }
 
 static void fb_save_local_cache_locked(void)
 {
-    static char json[2048];
-    unsigned int score = 0, cnt = 0, total = 0, i;
+    static char json[4096];
+    unsigned int score = 0, cnt = 0, total = 0, i, out_gs;
     const fb_ach_def *defs = fb_catalog(&total);
-    int first = 1;
+    int first = 1, k;
 
     fb_calc_score_locked(&score, &cnt, &total);
-    if (score > (unsigned int)g_fb.game_gamerscore) g_fb.game_gamerscore = (int)score;
+    out_gs = (unsigned int)g_fb.spa_gamerscore > score ? (unsigned int)g_fb.spa_gamerscore : score;
+    if (out_gs > (unsigned int)g_fb.game_gamerscore) g_fb.game_gamerscore = (int)out_gs;
     if (g_fb.progress_file[0]) {
         json[0] = 0;
         fb_append(json, sizeof(json), "{\"gamerscore\":");
-        fb_append_uint(json, sizeof(json), score);
-        fb_append(json, sizeof(json), ",\"achievements\":{");
+        fb_append_uint(json, sizeof(json), out_gs);
+        fb_append(json, sizeof(json), ",\"spa_gamerscore\":");
+        fb_append_uint(json, sizeof(json), (unsigned long)(g_fb.spa_gamerscore > 0 ? g_fb.spa_gamerscore : 0));
+        fb_append(json, sizeof(json), ",\"spa_unlocked\":[");
+        for (k = 0; k < g_fb.spa_unlocked_count; k++) {
+            if (k > 0) fb_append(json, sizeof(json), ",");
+            fb_append_uint(json, sizeof(json), (unsigned long)g_fb.spa_unlocked_ids[k]);
+        }
+        fb_append(json, sizeof(json), "],\"achievements\":{");
         for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
             if (!g_fb.unlocked[i]) continue;
             if (!first) fb_append(json, sizeof(json), ",");
@@ -950,7 +1049,7 @@ static int fb_http_req(const char *method_a, const char *path_a, const char *bod
 
 static unsigned long __stdcall fb_sync_worker(void *param)
 {
-    char body[2048], resp[1024];
+    char body[4096], resp[1024];
     unsigned int total = 0, i;
     const fb_ach_def *defs;
     int first = 1;
@@ -964,7 +1063,19 @@ static unsigned long __stdcall fb_sync_worker(void *param)
     fb_append(body, sizeof(body), g_fb.player_id);
     fb_append(body, sizeof(body), "\",\"game_id\":\"");
     fb_append(body, sizeof(body), g_fb.game_id);
-    fb_append(body, sizeof(body), "\",\"stats\":{},\"achievements\":{");
+    fb_append(body, sizeof(body), "\",\"stats\":{");
+    if (g_fb.spa_unlocked_count > 0) {
+        int k;
+        fb_append(body, sizeof(body), "\"native_gamerscore\":");
+        fb_append_uint(body, sizeof(body), (unsigned long)(g_fb.spa_gamerscore > 0 ? g_fb.spa_gamerscore : 0));
+        fb_append(body, sizeof(body), ",\"native_achievements\":[");
+        for (k = 0; k < g_fb.spa_unlocked_count; k++) {
+            if (k > 0) fb_append(body, sizeof(body), ",");
+            fb_append_uint(body, sizeof(body), (unsigned long)g_fb.spa_unlocked_ids[k]);
+        }
+        fb_append(body, sizeof(body), "]");
+    }
+    fb_append(body, sizeof(body), "},\"achievements\":{");
     for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
         if (!g_fb.unlocked[i]) continue;
         if (!first) fb_append(body, sizeof(body), ",");
@@ -1206,8 +1317,15 @@ static unsigned long __stdcall fb_lobbies_worker(void *param)
                     fb_trim_crlf(line);
                     if (!line[0] || line[0] == '#' || line[0] == ';') continue;
                     url[0] = 0;
-                    if (!fb_startswith(line, "http://") && !fb_startswith(line, "https://"))
+                    if (fb_startswith(line, "http://")) {
+                        int is_lo127 = fb_startswith(line, "http://127.0.0.1") &&
+                            (line[16] == '\0' || line[16] == ':' || line[16] == '/');
+                        int is_lolocal = fb_startswith(line, "http://localhost") &&
+                            (line[16] == '\0' || line[16] == ':' || line[16] == '/');
+                        if (!is_lo127 && !is_lolocal) continue;
+                    } else if (!fb_startswith(line, "https://")) {
                         fb_append(url, sizeof(url), "https://");
+                    }
                     fb_append(url, sizeof(url), line);
                     if (url[fb_strlen(url) - 1] == '/') url[fb_strlen(url) - 1] = 0;
                     fb_copy(host_lbl, sizeof(host_lbl), line);
@@ -1368,6 +1486,11 @@ void PORT_MS_ABI faber_bridge_tick(void)
         }
     }
 
+    if (!g_fb.spa_backfilled && (g_fb.last_spa_poll_ms == 0 || now - g_fb.last_spa_poll_ms >= 2000u)) {
+        g_fb.last_spa_poll_ms = now;
+        fb_ach_refresh_spa(1);
+    }
+
     if (now - g_fb.last_queue_poll_ms >= 30000u && g_fb.pending_file[0] &&
         __atomic_load_n(&g_fb.post_inflight, __ATOMIC_ACQUIRE) == 0 &&
         g_fb.player_id[0] && g_fb.stats_key[0]) {
@@ -1437,10 +1560,17 @@ void PORT_MS_ABI faber_bridge_on_achievement(unsigned int ach_id, const char *la
     unsigned int total = 0, i;
     const fb_ach_def *defs;
     int changed = 0;
-    (void)gamerscore;
     if (__atomic_load_n(&g_fb.init_state, __ATOMIC_ACQUIRE) != 2) faber_bridge_init();
 
     host_AcquireSRWLockExclusive(&g_fb.lock);
+    if (fb_record_spa_id_locked(ach_id)) {
+        changed = 1;
+        if (gamerscore > 0) {
+            g_fb.spa_gamerscore += (int)gamerscore;
+            if (g_fb.spa_gamerscore > g_fb.game_gamerscore)
+                g_fb.game_gamerscore = g_fb.spa_gamerscore;
+        }
+    }
     defs = fb_catalog(&total);
     for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
         if ((ach_id != 0 && defs[i].xuid_ach_id == ach_id) ||
@@ -1451,6 +1581,7 @@ void PORT_MS_ABI faber_bridge_on_achievement(unsigned int ach_id, const char *la
     }
     if (changed) fb_save_local_cache_locked();
     host_ReleaseSRWLockExclusive(&g_fb.lock);
+    fb_ach_refresh_spa(1);
     if (changed) fb_queue_sync_async();
 }
 
@@ -1690,19 +1821,29 @@ int PORT_MS_ABI faber_bridge_last_match_synced(char *out_summary, unsigned int c
 
 void PORT_MS_ABI faber_bridge_submit_match_json(const char *match_id, const char *json_body, const char *toast_text)
 {
+    static char wrapped[4096];
+    const char *payload = json_body;
     void *t;
     (void)match_id;
     if (!json_body || !json_body[0]) return;
+    if (json_body[0] == '{' && g_fb.player_id[0] && !fb_contains_i(json_body, "\"player_id\":")) {
+        wrapped[0] = 0;
+        fb_append(wrapped, sizeof(wrapped), "{\"player_id\":\"");
+        fb_append(wrapped, sizeof(wrapped), g_fb.player_id);
+        fb_append(wrapped, sizeof(wrapped), "\",");
+        fb_append(wrapped, sizeof(wrapped), json_body + 1);
+        payload = wrapped;
+    }
     if (!g_fb.player_id[0] || !g_fb.stats_key[0]) {
-        if (g_fb.pending_file[0]) fb_append_file_line(g_fb.pending_file, json_body);
+        if (g_fb.pending_file[0]) fb_append_file_line(g_fb.pending_file, payload);
         return;
     }
     if (__atomic_exchange_n(&g_fb.post_inflight, 1, __ATOMIC_ACQ_REL) != 0) {
-        if (g_fb.pending_file[0]) fb_append_file_line(g_fb.pending_file, json_body);
+        if (g_fb.pending_file[0]) fb_append_file_line(g_fb.pending_file, payload);
         return;
     }
     fb_copy(g_post_job.path, sizeof(g_post_job.path), "/api/matches");
-    fb_copy(g_post_job.body, sizeof(g_post_job.body), json_body);
+    fb_copy(g_post_job.body, sizeof(g_post_job.body), payload);
     fb_copy(g_post_job.toast, sizeof(g_post_job.toast), toast_text ? toast_text : "");
     t = host_CreateThread(0, 0, fb_post_worker, &g_post_job, 0, 0);
     if (t) host_CloseHandle(t);
@@ -1859,34 +2000,59 @@ static const struct {
     const char *desc;
     int is_vid;
 } k_h3_ach_meta[] = {
-    { "Landfall", "Campaign", "Complete Sierra 117 on Normal, Heroic, or Legendary.", 0 },
-    { "Holdout", "Campaign", "Complete Crow's Nest on Normal, Heroic, or Legendary.", 0 },
-    { "The Road", "Campaign", "Complete Tsavo Highway on Normal, Heroic, or Legendary.", 0 },
-    { "Assault", "Campaign", "Complete The Storm on Normal, Heroic, or Legendary.", 0 },
-    { "Cleansing", "Campaign", "Complete Floodgate on Normal, Heroic, or Legendary.", 0 },
-    { "Refuge", "Campaign", "Complete The Ark on Normal, Heroic, or Legendary.", 0 },
-    { "Last Stand", "Campaign", "Complete The Covenant on Normal, Heroic, or Legendary.", 0 },
-    { "The Key", "Campaign", "Complete Cortana on Normal, Heroic, or Legendary.", 0 },
-    { "Return", "Campaign", "Complete Halo on Normal, Heroic, or Legendary.", 0 },
-    { "Campaign Complete: Normal", "Campaign", "Finish the Halo 3 Campaign on Normal difficulty.", 0 },
-    { "Campaign Complete: Heroic", "Campaign", "Finish the Halo 3 Campaign on Heroic difficulty.", 0 },
-    { "Finish the Fight", "Campaign", "Finish the Halo 3 Campaign on Legendary difficulty.", 0 },
-    { "Devastating", "Campaign", "Score high across Halo 3 Campaign missions in meta-game.", 0 },
-    { "Headhunter (LASO)", "Campaign", "Complete Halo 3 Legendary with all skulls active.", 0 },
-    { "Vidmaster: Annual", "Vidmaster", "Finish Halo on 4-player Legendary co-op in Ghosts with Iron on.", 1 },
-    { "Vidmaster: Lightswitch", "Vidmaster", "Reach the rank of Lieutenant in any XP playlist.", 1 },
-    { "Vidmaster: Brainpan", "Vidmaster", "Find all hidden skulls on the Mythic map pack.", 1 },
-    { "Vidmaster: 7 on the 7th", "Vidmaster", "Enter any ranked or social playlist with 7 EXP on the 7th.", 1 },
-    { "Skull Collector", "Campaign", "Find all hidden Gold and Silver skulls in Halo 3.", 0 },
-    { "Who Needs Them", "Campaign", "Complete a mission without entering any vehicle.", 0 },
-    { "Graduate", "Multiplayer", "Earn 5 EXP or complete 10 matches in Multiplayer.", 0 },
-    { "Spartan Officer", "Multiplayer", "Advance to the rank of Spartan Officer in Multiplayer.", 0 },
-    { "Overkill", "Multiplayer", "Kill 4 enemies within 4 seconds in a Ranked FFA match.", 0 },
-    { "Steppin' Razor", "Multiplayer", "Earn a Triple Kill with the Energy Sword in Ranked FFA.", 0 },
-    { "Two for One", "Multiplayer", "Score a Double Kill with one Spartan Laser shot in Ranked FFA.", 0 },
-    { "Maybe Next Time", "Multiplayer", "Kill a foe who just boarded your vehicle in Ranked FFA.", 0 },
-    { "Flawless Victory", "Multiplayer", "Finish a match with 15+ kills and zero deaths.", 0 },
-    { "Architect of Valhalla", "Multiplayer", "Publish a custom Forge map variant to your File Share.", 0 },
+    { "Landfall", "Campaign", "Completed the first mission of the Campaign.", 0 },
+    { "Holdout", "Campaign", "Completed the second mission of the Campaign.", 0 },
+    { "The Road", "Campaign", "Completed the third mission of the Campaign.", 0 },
+    { "Assault", "Campaign", "Completed the fourth mission of the Campaign.", 0 },
+    { "Cleansing", "Campaign", "Completed the fifth mission of the Campaign.", 0 },
+    { "Refuge", "Campaign", "Completed the sixth mission of the Campaign.", 0 },
+    { "Last Stand", "Campaign", "Completed the seventh mission of the Campaign.", 0 },
+    { "The Key", "Campaign", "Completed the eighth mission of the Campaign.", 0 },
+    { "Return", "Campaign", "Completed the final mission of the Campaign.", 0 },
+    { "Campaign Complete: Normal", "Campaign", "Completed the Campaign on Normal difficulty.", 0 },
+    { "Campaign Complete: Heroic", "Campaign", "Completed the Campaign on Heroic difficulty.", 0 },
+    { "Campaign Complete: Legendary", "Campaign", "Completed the Campaign on Legendary difficulty.", 0 },
+    { "Iron", "Campaign", "Claimed Iron skull.", 0 },
+    { "Black Eye", "Campaign", "Claimed Black Eye skull.", 0 },
+    { "Tough Luck", "Campaign", "Claimed Tough Luck skull.", 0 },
+    { "Catch", "Campaign", "Claimed Catch skull.", 0 },
+    { "Fog", "Campaign", "Claimed Fog skull.", 0 },
+    { "Famine", "Campaign", "Claimed Famine skull.", 0 },
+    { "Thunderstorm", "Campaign", "Claimed Thunderstorm skull.", 0 },
+    { "Tilt", "Campaign", "Claimed Tilt skull.", 0 },
+    { "Mythic", "Campaign", "Claimed Mythic skull.", 0 },
+    { "Graduate", "Multiplayer", "Graduated from basic training.", 0 },
+    { "UNSC Spartan", "Multiplayer", "Promoted to Sergeant.", 0 },
+    { "Spartan Officer", "Multiplayer", "True veteran of many battles, you are a Spartan Officer.", 0 },
+    { "Two for One", "Multiplayer", "Double Kill with a single Spartan Laser shot in ranked FFA.", 0 },
+    { "Too Close to the Sun", "Multiplayer", "Destroyed a banshee with laser or missile pod.", 0 },
+    { "Triple Kill", "Multiplayer", "Killed 3 enemies within 4 seconds in ranked FFA.", 0 },
+    { "Overkill", "Multiplayer", "Killed 4 enemies within 4 seconds in ranked FFA.", 0 },
+    { "Lee R Wilson Memorial", "Multiplayer", "Scored 5 grenade sticks in ranked FFA.", 0 },
+    { "We're in for some Chop", "Multiplayer", "Destroyed an enemy vehicle with equipment.", 0 },
+    { "Killing Frenzy", "Multiplayer", "Killed 10 enemies without dying in ranked FFA.", 0 },
+    { "Steppin' Razor", "Multiplayer", "Triple Kill with the sword in ranked FFA.", 0 },
+    { "Mongoose Mowdown", "Multiplayer", "Splattered an enemy with the mongoose in ranked FFA.", 0 },
+    { "Up Close and Personal", "Multiplayer", "Killed 5 enemies by melee or assassination in ranked FFA.", 0 },
+    { "Fear the Pink Mist", "Multiplayer", "Killed 5 enemies with the needler.", 0 },
+    { "Headshot Honcho", "Multiplayer", "Killed 10 enemies with headshots.", 0 },
+    { "Used Car Salesman", "Multiplayer", "Destroyed a vehicle with three enemies in it.", 0 },
+    { "Marathon Man", "Campaign", "Accessed all Terminals in the Campaign.", 0 },
+    { "MVP", "Multiplayer", "Earned the MVP in a ranked playlist.", 0 },
+    { "Maybe Next Time Buddy", "Multiplayer", "Boarded the same vehicle within 10s of being boarded.", 0 },
+    { "Guerilla", "Campaign", "Earned over 15,000 points on Sierra 117.", 0 },
+    { "Demon", "Campaign", "Earned over 15,000 points on Crow's Nest.", 0 },
+    { "Cavalier", "Campaign", "Earned over 15,000 points on Tsavo Highway.", 0 },
+    { "Askar", "Campaign", "Earned over 15,000 points on The Storm.", 0 },
+    { "Exterminator", "Campaign", "Earned over 15,000 points on Floodgate.", 0 },
+    { "Ranger", "Campaign", "Earned over 50,000 points on The Ark.", 0 },
+    { "Vanguard", "Campaign", "Earned over 50,000 points on The Covenant.", 0 },
+    { "Orpheus", "Campaign", "Earned over 15,000 points on Cortana.", 0 },
+    { "Reclaimer", "Campaign", "Earned over 15,000 points on Halo.", 0 },
+    { "Vidmaster: Lightswitch", "Vidmaster", "Reach Lieutenant in any EXP playlist.", 1 },
+    { "Vidmaster: 7 on the 7th", "Vidmaster", "Enter a playlist with 7 EXP on the 7th.", 1 },
+    { "Vidmaster: Annual", "Vidmaster", "4-player Ghost run on Halo (Legendary, Iron).", 1 },
+    { "Vidmaster: Brainpan", "Vidmaster", "Collect all Mythic map pack skulls.", 1 },
 };
 
 static const struct {
@@ -1895,30 +2061,53 @@ static const struct {
     const char *desc;
     int is_vid;
 } k_odst_ach_meta[] = {
-    { "Tayari Plaza", "Campaign", "Complete Tayari Plaza on Normal, Heroic, or Legendary.", 0 },
-    { "Uplift Reserve", "Campaign", "Complete Uplift Reserve on Normal, Heroic, or Legendary.", 0 },
-    { "Kizingo Boulevard", "Campaign", "Complete Kizingo Boulevard on Normal, Heroic, or Legendary.", 0 },
-    { "ONI Alpha Site", "Campaign", "Complete ONI Alpha Site on Normal, Heroic, or Legendary.", 0 },
-    { "NMPD HQ", "Campaign", "Complete NMPD HQ on Normal, Heroic, or Legendary.", 0 },
-    { "Kikowani Station", "Campaign", "Complete Kikowani Station on Normal, Heroic, or Legendary.", 0 },
-    { "Data Hive", "Campaign", "Complete Data Hive on Normal, Heroic, or Legendary.", 0 },
-    { "Coastal Highway", "Campaign", "Complete Coastal Highway on Normal, Heroic, or Legendary.", 0 },
-    { "Like a Boss (Legendary)", "Campaign", "Complete Halo 3: ODST Campaign on Legendary difficulty.", 0 },
-    { "Smooth Jazz", "Campaign", "Complete the campaign with zero squad wipes on Heroic+.", 0 },
-    { "Listener (10 Audio Logs)", "Campaign", "Find 10 Superintendent audio logs in New Mombasa.", 0 },
-    { "Investigator (20 Audio Logs)", "Campaign", "Find 20 Superintendent audio logs in New Mombasa.", 0 },
-    { "Audiophile (30 Audio Logs)", "Campaign", "Find all 30 Superintendent audio logs in New Mombasa.", 0 },
-    { "Vidmaster: Endure", "Vidmaster", "Pass the 4th Set on 4-player Heroic Firefight LIVE.", 1 },
-    { "Vidmaster: Deja Vu", "Vidmaster", "Finish Coastal Highway on 4P Legendary, Iron, no Hog/Tank.", 1 },
-    { "Vidmaster: Classic", "Vidmaster", "Finish any level solo on Legendary without shots or grenades.", 1 },
-    { "Firefight: Crater", "Firefight", "Score over 200,000 points in Firefight on Crater.", 0 },
-    { "Firefight: Lost Platoon", "Firefight", "Score over 200,000 points in Firefight on Lost Platoon.", 0 },
-    { "Firefight: Rally Point", "Firefight", "Score over 200,000 points in Firefight on Rally Point.", 0 },
-    { "Firefight: Security Zone", "Firefight", "Score over 200,000 points in Firefight on Security Zone.", 0 },
-    { "Firefight: Alpha Site", "Firefight", "Score over 200,000 points in Firefight on Alpha Site.", 0 },
-    { "Firefight: Windward", "Firefight", "Score over 200,000 points in Firefight on Windward.", 0 },
-    { "Firefight: Chasm Ten", "Firefight", "Score over 200,000 points in Firefight on Chasm Ten.", 0 },
-    { "Firefight: Last Exit", "Firefight", "Score over 200,000 points in Firefight on Last Exit.", 0 },
+    { "Heal Up", "Campaign", "Found the first Medical Kiosk and healed yourself.", 0 },
+    { "Tourist", "Campaign", "Accessed and downloaded the city map to your VISR.", 0 },
+    { "Dark Times", "Campaign", "Killed 5 enemies while using VISR mode.", 0 },
+    { "Boom, Headshot", "Campaign", "Got 10 automag headshot kills in any level.", 0 },
+    { "Stunning!", "Campaign", "Stunned a vehicle with overcharged plasma pistol and killed driver.", 0 },
+    { "Ewww, Sticky", "Campaign", "Got 5 sticky grenade kills in any level.", 0 },
+    { "My Clothes!", "Campaign", "Plasma Pistol Overcharged and quickly killed 10 Brutes.", 0 },
+    { "Pink and Deadly", "Campaign", "Got 10 Needler supercombine kills on any covenant.", 0 },
+    { "Trading Down", "Campaign", "Traded weapons with a fellow character.", 0 },
+    { "Headcase", "Campaign", "Finished any level with at least one Skull activated.", 0 },
+    { "Tayari Plaza", "Campaign", "Completed Tayari Plaza.", 0 },
+    { "Uplift Reserve", "Campaign", "Completed Uplift Reserve.", 0 },
+    { "Kizingo Boulevard", "Campaign", "Completed Kizingo Blvd.", 0 },
+    { "ONI Alpha Site", "Campaign", "Completed ONI Alpha Site.", 0 },
+    { "NMPD HQ", "Campaign", "Completed NMPD HQ.", 0 },
+    { "Kikowani Station", "Campaign", "Completed Kikowani Station.", 0 },
+    { "Data Hive", "Campaign", "Completed Data Hive.", 0 },
+    { "Coastal Highway", "Campaign", "Completed Coastal Highway.", 0 },
+    { "Campaign Complete: Normal", "Campaign", "Completed the Campaign on Normal difficulty.", 0 },
+    { "Campaign Complete: Heroic", "Campaign", "Completed the Campaign on Heroic difficulty.", 0 },
+    { "Campaign Complete: Legendary", "Campaign", "Completed the Campaign on Legendary difficulty.", 0 },
+    { "Junior Detective", "Campaign", "Found the first clue unraveling the mystery.", 0 },
+    { "Gumshoe", "Campaign", "Found the 3rd clue unraveling the mystery.", 0 },
+    { "Super Sleuth", "Campaign", "Found the final clue unraveling the mystery.", 0 },
+    { "Wraith Killer", "Campaign", "Killed all Wraiths in Uplift Reserve.", 0 },
+    { "Both Tubes", "Campaign", "Got 10 Rocket kills on Kizingo Boulevard.", 0 },
+    { "Laser Blaster", "Campaign", "Got 10 Spartan Laser kills on ONI Alpha Site.", 0 },
+    { "Dome Inspector", "Campaign", "Got 15 headshot kills on NMPD HQ.", 0 },
+    { "I Like Fire", "Campaign", "Killed 10 enemies with the Flamethrower on Data Hive.", 0 },
+    { "Good Samaritan", "Campaign", "Killed no Engineers in the city at night.", 0 },
+    { "Naughty Naughty", "Campaign", "Killed 10 Engineers in the city at night.", 0 },
+    { "Listener", "Campaign", "Found the first Audio Log.", 0 },
+    { "Tuned In", "Campaign", "Found 3 Audio Logs.", 0 },
+    { "All Ears", "Campaign", "Found 15 Audio Logs.", 0 },
+    { "Audiophile", "Campaign", "Found all Audio Logs.", 0 },
+    { "Be Like Marty", "Firefight", "Finished a full Firefight round without killing an enemy.", 0 },
+    { "Firefight: Crater", "Firefight", "Scored over 200,000 points in Firefight on Crater.", 0 },
+    { "Firefight: Lost Platoon", "Firefight", "Scored over 200,000 points in Firefight on Lost Platoon.", 0 },
+    { "Firefight: Rally Point", "Firefight", "Scored over 200,000 points in Firefight on Rally Point.", 0 },
+    { "Firefight: Security Zone", "Firefight", "Scored over 200,000 points in Firefight on Security Zone.", 0 },
+    { "Firefight: Alpha Site", "Firefight", "Scored over 200,000 points in Firefight on Alpha Site.", 0 },
+    { "Firefight: Windward", "Firefight", "Scored over 200,000 points in Firefight on Windward.", 0 },
+    { "Firefight: Chasm Ten", "Firefight", "Scored over 200,000 points in Firefight on Chasm Ten.", 0 },
+    { "Firefight: Last Exit", "Firefight", "Scored over 200,000 points in Firefight on Last Exit.", 0 },
+    { "Vidmaster: Classic", "Vidmaster", "Finished any level solo Legendary, no shots or grenades.", 1 },
+    { "Vidmaster: Endure", "Vidmaster", "Passed the 4th Set on 4-player Heroic Firefight.", 1 },
+    { "Vidmaster: Deja Vu", "Vidmaster", "Completed Highway on 4P Legendary, Iron, no Hog/Tank.", 1 },
 };
 
 static void fb_trim_spaces(char *s)
@@ -2000,11 +2189,45 @@ static struct {
     int hover_btn;
 } g_ach_ui = { 0, 0, {{0}}, 0, 0, 0, 0, -1, -1, -1 };
 
-static void fb_ach_ensure_spa_loaded(void)
+static void fb_ach_refresh_spa(int sync_if_changed)
 {
-    if (g_ach_ui.spa_loaded) return;
-    g_ach_ui.spa_count = port_guide_achievements(0, g_ach_ui.spa_items, GUIDE_ITEMS);
+    guide_achievement tmp_items[GUIDE_ITEMS];
+    unsigned int cnt = port_guide_achievements(0, tmp_items, GUIDE_ITEMS);
+    unsigned int j, total = 0, i;
+    const fb_ach_def *defs;
+    int changed = 0, spa_gs = 0;
+
+    if (cnt == 0) return;
+
+    host_AcquireSRWLockExclusive(&g_fb.lock);
+    if (cnt > GUIDE_ITEMS) cnt = GUIDE_ITEMS;
+    for (j = 0; j < cnt; j++) g_ach_ui.spa_items[j] = tmp_items[j];
+    g_ach_ui.spa_count = cnt;
     g_ach_ui.spa_loaded = 1;
+    g_fb.spa_backfilled = 1;
+
+    defs = fb_catalog(&total);
+    for (j = 0; j < cnt; j++) {
+        if (!g_ach_ui.spa_items[j].earned) continue;
+        spa_gs += (int)g_ach_ui.spa_items[j].gamerscore;
+        if (fb_record_spa_id_locked(g_ach_ui.spa_items[j].id)) changed = 1;
+        for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
+            if (defs[i].xuid_ach_id == g_ach_ui.spa_items[j].id ||
+                (g_ach_ui.spa_items[j].label[0] && fb_contains_i(g_ach_ui.spa_items[j].label, defs[i].match))) {
+                if (!g_fb.unlocked[i]) { g_fb.unlocked[i] = 1; changed = 1; }
+                break;
+            }
+        }
+    }
+    if (spa_gs > g_fb.spa_gamerscore) {
+        g_fb.spa_gamerscore = spa_gs;
+        changed = 1;
+    }
+    if (g_fb.spa_gamerscore > g_fb.game_gamerscore)
+        g_fb.game_gamerscore = g_fb.spa_gamerscore;
+    if (changed) fb_save_local_cache_locked();
+    host_ReleaseSRWLockExclusive(&g_fb.lock);
+    if (changed && sync_if_changed) fb_queue_sync_async();
 }
 
 static unsigned int fb_ach_find_spa_image(unsigned int ach_id, const char **out_desc, int *out_earned)
@@ -2027,49 +2250,117 @@ static unsigned int fb_ach_find_spa_image(unsigned int ach_id, const char **out_
 int PORT_MS_ABI faber_bridge_get_achievements(struct fb_ach_entry *out, int max_n,
     int *out_unlocked, int *out_gs, int *out_max_gs)
 {
-    unsigned int total = 0, i;
+    unsigned int total = 0, i, j;
     const fb_ach_def *defs = fb_catalog(&total);
-    int unl = 0, gs = 0, wrote = 0;
-    for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
-        const char *spa_desc = 0;
-        int spa_earned = 0;
-        unsigned int img_id = g_ach_ui.spa_loaded ? fb_ach_find_spa_image(defs[i].xuid_ach_id, &spa_desc, &spa_earned) : 0;
-        int is_unl = (g_fb.unlocked[i] || spa_earned) ? 1 : 0;
-        if (is_unl) {
-            unl++;
-            gs += (int)defs[i].points;
-        }
-        if (out && wrote < max_n) {
-            const char *title = defs[i].key;
+    int unl = 0, gs = 0, max_gs = 0, wrote = 0;
+
+    if (!g_ach_ui.spa_loaded || g_ach_ui.spa_count == 0)
+        fb_ach_refresh_spa(0);
+
+    host_AcquireSRWLockExclusive(&g_fb.lock);
+    if (g_ach_ui.spa_count > 0) {
+        for (j = 0; j < g_ach_ui.spa_count && j < GUIDE_ITEMS; j++) {
+            const guide_achievement *s = &g_ach_ui.spa_items[j];
+            int match_k = -1;
+            int is_unl = s->earned ? 1 : 0;
+            const char *title = s->label;
             const char *cat = "Campaign";
-            const char *desc = "";
+            const char *desc = s->description;
             int is_vid = 0;
-            if (!g_fb.is_odst && i < sizeof(k_h3_ach_meta) / sizeof(k_h3_ach_meta[0])) {
-                title = k_h3_ach_meta[i].title;
-                cat = k_h3_ach_meta[i].category;
-                desc = k_h3_ach_meta[i].desc;
-                is_vid = k_h3_ach_meta[i].is_vid;
-            } else if (g_fb.is_odst && i < sizeof(k_odst_ach_meta) / sizeof(k_odst_ach_meta[0])) {
-                title = k_odst_ach_meta[i].title;
-                cat = k_odst_ach_meta[i].category;
-                desc = k_odst_ach_meta[i].desc;
-                is_vid = k_odst_ach_meta[i].is_vid;
+
+            for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
+                if (defs[i].xuid_ach_id == s->id ||
+                    (s->label[0] && fb_contains_i(s->label, defs[i].match))) {
+                    match_k = (int)i;
+                    if (g_fb.unlocked[i]) is_unl = 1;
+                    break;
+                }
             }
-            if (spa_desc && spa_desc[0]) desc = spa_desc;
-            out[wrote].ach_id = defs[i].xuid_ach_id;
-            out[wrote].image_id = img_id;
-            fb_copy(out[wrote].title, sizeof(out[wrote].title), title);
-            fb_copy(out[wrote].category, sizeof(out[wrote].category), cat);
-            fb_copy(out[wrote].desc, sizeof(out[wrote].desc), desc);
-            out[wrote].points = (int)defs[i].points;
-            out[wrote].unlocked = is_unl;
-            out[wrote].is_vidmaster = is_vid;
-            wrote++;
+            if (match_k >= 0) {
+                if (!g_fb.is_odst && (unsigned int)match_k < sizeof(k_h3_ach_meta) / sizeof(k_h3_ach_meta[0])) {
+                    if (!title[0]) title = k_h3_ach_meta[match_k].title;
+                    cat = k_h3_ach_meta[match_k].category;
+                    if (!desc[0]) desc = k_h3_ach_meta[match_k].desc;
+                    is_vid = k_h3_ach_meta[match_k].is_vid;
+                } else if (g_fb.is_odst && (unsigned int)match_k < sizeof(k_odst_ach_meta) / sizeof(k_odst_ach_meta[0])) {
+                    if (!title[0]) title = k_odst_ach_meta[match_k].title;
+                    cat = k_odst_ach_meta[match_k].category;
+                    if (!desc[0]) desc = k_odst_ach_meta[match_k].desc;
+                    is_vid = k_odst_ach_meta[match_k].is_vid;
+                }
+            } else if (fb_contains_i(title, "vidmaster")) {
+                cat = "Vidmaster";
+                is_vid = 1;
+            } else if (g_fb.is_odst && (fb_contains_i(title, "firefight") || fb_contains_i(desc, "firefight") ||
+                       (s->id >= 0x5E && s->id <= 0x6A))) {
+                cat = "Firefight";
+            } else if (!g_fb.is_odst && (fb_contains_i(desc, "ranked") || fb_contains_i(desc, "multiplayer") ||
+                       fb_contains_i(desc, "matchmaking") || fb_contains_i(desc, "lone wolves") ||
+                       (s->id >= 0x15 && s->id <= 0x31))) {
+                cat = "Multiplayer";
+            }
+
+            max_gs += (int)s->gamerscore;
+            if (is_unl) {
+                unl++;
+                gs += (int)s->gamerscore;
+            }
+            if (out && wrote < max_n) {
+                out[wrote].ach_id = s->id;
+                out[wrote].image_id = s->image_id;
+                fb_copy(out[wrote].title, sizeof(out[wrote].title), title);
+                fb_copy(out[wrote].category, sizeof(out[wrote].category), cat);
+                fb_copy(out[wrote].desc, sizeof(out[wrote].desc), desc);
+                out[wrote].points = (int)s->gamerscore;
+                out[wrote].unlocked = is_unl;
+                out[wrote].is_vidmaster = is_vid;
+                wrote++;
+            }
+        }
+    } else {
+        for (i = 0; i < total && i < sizeof(g_fb.unlocked); i++) {
+            const char *spa_desc = 0;
+            int spa_earned = 0;
+            unsigned int img_id = g_ach_ui.spa_loaded ? fb_ach_find_spa_image(defs[i].xuid_ach_id, &spa_desc, &spa_earned) : 0;
+            int is_unl = (g_fb.unlocked[i] || spa_earned) ? 1 : 0;
+            max_gs += (int)defs[i].points;
+            if (is_unl) {
+                unl++;
+                gs += (int)defs[i].points;
+            }
+            if (out && wrote < max_n) {
+                const char *title = defs[i].key;
+                const char *cat = "Campaign";
+                const char *desc = "";
+                int is_vid = 0;
+                if (!g_fb.is_odst && i < sizeof(k_h3_ach_meta) / sizeof(k_h3_ach_meta[0])) {
+                    title = k_h3_ach_meta[i].title;
+                    cat = k_h3_ach_meta[i].category;
+                    desc = k_h3_ach_meta[i].desc;
+                    is_vid = k_h3_ach_meta[i].is_vid;
+                } else if (g_fb.is_odst && i < sizeof(k_odst_ach_meta) / sizeof(k_odst_ach_meta[0])) {
+                    title = k_odst_ach_meta[i].title;
+                    cat = k_odst_ach_meta[i].category;
+                    desc = k_odst_ach_meta[i].desc;
+                    is_vid = k_odst_ach_meta[i].is_vid;
+                }
+                if (spa_desc && spa_desc[0]) desc = spa_desc;
+                out[wrote].ach_id = defs[i].xuid_ach_id;
+                out[wrote].image_id = img_id;
+                fb_copy(out[wrote].title, sizeof(out[wrote].title), title);
+                fb_copy(out[wrote].category, sizeof(out[wrote].category), cat);
+                fb_copy(out[wrote].desc, sizeof(out[wrote].desc), desc);
+                out[wrote].points = (int)defs[i].points;
+                out[wrote].unlocked = is_unl;
+                out[wrote].is_vidmaster = is_vid;
+                wrote++;
+            }
         }
     }
     if (out_unlocked) *out_unlocked = unl;
     if (out_gs) *out_gs = g_fb.game_gamerscore > gs ? g_fb.game_gamerscore : gs;
-    if (out_max_gs) *out_max_gs = g_fb.is_odst ? 1000 : 1750;
+    if (out_max_gs) *out_max_gs = max_gs > 0 ? max_gs : 1000;
+    host_ReleaseSRWLockExclusive(&g_fb.lock);
     return wrote;
 }
 
@@ -2088,7 +2379,7 @@ void PORT_MS_ABI faber_native_achievements_open(void)
 {
     if (g_fb.pure_x360_mode) return;
     if (__atomic_load_n(&g_fb.init_state, __ATOMIC_ACQUIRE) != 2) faber_bridge_init();
-    fb_ach_ensure_spa_loaded();
+    fb_ach_refresh_spa(1);
     host_AcquireSRWLockExclusive(&g_fb.lock);
     g_ach_ui.active = 1;
     g_ach_ui.selected_row = 0;

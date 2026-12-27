@@ -1,3 +1,74 @@
+﻿diff --git a/include/game/game_options.h b/include/game/game_options.h
+index 7e448bd..9bff5af 100644
+--- a/include/game/game_options.h
++++ b/include/game/game_options.h
+@@ -151,8 +151,8 @@ enum
+     k_odst_game_player_options_size = 0x260,
+     k_odst_player_configuration_size = 0x248,
+ };
+-static_assert(k_odst_game_options_players_offset + k_odst_maximum_players * k_odst_game_player_options_size ==
+-    k_odst_game_options_size, "ODST game_options ends with players[4]");
++static_assert(k_odst_game_options_players_offset + 4 * k_odst_game_player_options_size ==
++    k_odst_game_options_size, "retail ODST game_options ends with players[4]");
+ 
+ // ODST offsets (verified against local/odst/odst_disc1.pe, see above).
+ static_assert(offsetof(game_options, scenario_path) == 0x24, "game_options.scenario_path");
+diff --git a/include/game/player_mapping_types.h b/include/game/player_mapping_types.h
+index 6c31724..c6bb5f9 100644
+--- a/include/game/player_mapping_types.h
++++ b/include/game/player_mapping_types.h
+@@ -21,17 +21,18 @@ struct s_user_globals
+     s_player_masks player_masks;
+ };
+ 
+-static_assert(sizeof(s_user_globals) == 0x7c, "ODST player mapping allocation");
++/* port: expanded from retail 4 to k_odst_maximum_players (16); allocated via sizeof(s_user_globals) */
++static_assert(sizeof(s_user_globals) == 0x58 + k_odst_maximum_players * 9, "ODST player mapping allocation");
+ static_assert(offsetof(s_user_globals, player_user_count) == 0, "player_user_count");
+ static_assert(offsetof(s_user_globals, player_controller_count) == 2, "player_controller_count");
+ static_assert(offsetof(s_user_globals, player_user_mapping) == 0x04, "player_user_mapping");
+ static_assert(offsetof(s_user_globals, player_controller_mapping) == 0x14, "player_controller_mapping");
+ static_assert(offsetof(s_user_globals, user_controller_mapping) == 0x24, "user_controller_mapping");
+ static_assert(offsetof(s_user_globals, player_input_controller_mapping) == 0x34, "player_input_controller_mapping");
+-static_assert(offsetof(s_user_globals, player_input_user_mapping) == 0x44, "player_input_user_mapping");
+-static_assert(offsetof(s_user_globals, local_player_count) == 0x54, "local_player_count");
+-static_assert(offsetof(s_user_globals, player_indices) == 0x58, "player_indices");
+-static_assert(offsetof(s_user_globals, unit_indices) == 0x68, "unit_indices");
+-static_assert(offsetof(s_user_globals, player_masks) == 0x78, "player_masks");
++static_assert(offsetof(s_user_globals, player_input_user_mapping) == 0x34 + k_odst_maximum_players * 4, "player_input_user_mapping");
++static_assert(offsetof(s_user_globals, local_player_count) == 0x34 + k_odst_maximum_players * 8, "local_player_count");
++static_assert(offsetof(s_user_globals, player_indices) == 0x38 + k_odst_maximum_players * 8, "player_indices");
++static_assert(offsetof(s_user_globals, unit_indices) == 0x48 + k_odst_maximum_players * 8, "unit_indices");
++static_assert(offsetof(s_user_globals, player_masks) == 0x58 + k_odst_maximum_players * 8, "player_masks");
+ 
+ #endif // GAME_PLAYER_MAPPING_TYPES_H
+diff --git a/include/game/player_masks_types.h b/include/game/player_masks_types.h
+index 8d6353b..e07d15f 100644
+--- a/include/game/player_masks_types.h
++++ b/include/game/player_masks_types.h
+@@ -1,7 +1,7 @@
+ #ifndef GAME_PLAYER_MASKS_TYPES_H
+ #define GAME_PLAYER_MASKS_TYPES_H
+ 
+-enum { k_odst_maximum_players = 4 };
++enum { k_odst_maximum_players = 16 }; /* port: 16-player ODST co-op / Firefight (retail: 4) */
+ 
+ struct s_player_masks { unsigned char masks[k_odst_maximum_players]; };
+ 
+diff --git a/include/game/players_globals_types.h b/include/game/players_globals_types.h
+index 34d326c..ff1c83b 100644
+--- a/include/game/players_globals_types.h
++++ b/include/game/players_globals_types.h
+@@ -58,7 +58,8 @@ struct s_players_globals {
+     s_player_action_test_state action_tests[k_odst_maximum_players];
+ };
+ static_assert(offsetof(s_players_globals, action_tests) == 0xdc, "native action-test storage");
+-typedef char players_globals_size[(sizeof(s_players_globals) == 0x11c) ? 1 : -1];
++/* port: action_tests expanded to k_odst_maximum_players (16); allocated via sizeof(s_players_globals) */
++typedef char players_globals_size[(sizeof(s_players_globals) == 0xdc + k_odst_maximum_players * sizeof(s_player_action_test_state)) ? 1 : -1];
+ typedef char players_globals_switch_position_offset[(offsetof(s_players_globals, position) == 0x80) ? 1 : -1];
+ typedef char players_globals_suppressed_offset[(offsetof(s_players_globals, suppressed) == 0xd8) ? 1 : -1];
+ 
 diff --git a/include/interface/gui_screens/main_menu/gui_screen_main_menu.h b/include/interface/gui_screens/main_menu/gui_screen_main_menu.h
 index bdfcdf6..1697a99 100644
 --- a/include/interface/gui_screens/main_menu/gui_screen_main_menu.h
@@ -22,6 +93,118 @@ index 3c344a2..2d0b5e3 100644
  #if defined(HALO3_64BIT)
      static void suppress_pda_restore();
  #endif
+diff --git a/include/networking/messages/network_messages_session_parameters.h b/include/networking/messages/network_messages_session_parameters.h
+index e6f2ea1..c5d7092 100644
+--- a/include/networking/messages/network_messages_session_parameters.h
++++ b/include/networking/messages/network_messages_session_parameters.h
+@@ -4,6 +4,12 @@
+ #include "networking/transport/transport_security_types.h"
+ class c_bitstream;
+ 
++#ifdef HALO3_64BIT
++enum { k_network_session_parameter_message_payload_bytes = 12288 }; /* port: holds 16P ODST initial_participants */
++#else
++enum { k_network_session_parameter_message_payload_bytes = 6144 };
++#endif
++
+ struct s_network_message_parameters_update
+ {
+     s_transport_secure_identifier session_id;
+@@ -12,8 +18,8 @@ struct s_network_message_parameters_update
+     unsigned __int64 updated_parameters;
+     union
+     {
+-        unsigned char payload[6144];
+-        unsigned char parameters[6144];
++        unsigned char payload[k_network_session_parameter_message_payload_bytes];
++        unsigned char parameters[k_network_session_parameter_message_payload_bytes];
+     };
+ };
+ 
+@@ -27,9 +33,9 @@ struct s_network_message_parameters_request
+     };
+     union
+     {
+-        unsigned char data[6144];
+-        unsigned char payload[6144];
+-        unsigned char parameters[6144];
++        unsigned char data[k_network_session_parameter_message_payload_bytes];
++        unsigned char payload[k_network_session_parameter_message_payload_bytes];
++        unsigned char parameters[k_network_session_parameter_message_payload_bytes];
+     };
+ };
+ 
+diff --git a/include/networking/session/network_session.h b/include/networking/session/network_session.h
+index 84ea3e3..0ada292 100644
+--- a/include/networking/session/network_session.h
++++ b/include/networking/session/network_session.h
+@@ -423,7 +423,7 @@ public:
+     e_network_session_class m_session_class;
+     c_network_session_membership m_session_membership;
+ #ifdef HALO3_64BIT
+-    __declspec(align(8)) char m_session_parameters[0x63800]; // c_network_session_parameters grows on 64-bit (vtables + pointer table)
++    __declspec(align(8)) char m_session_parameters[0x68000]; // c_network_session_parameters grows on 64-bit (vtables + pointer table + 16P initial_participants)
+ #else
+     char m_session_parameters[0x62af0];                    // c_network_session_parameters (raw until typed)
+ #endif
+diff --git a/include/networking/session/network_session_limits.h b/include/networking/session/network_session_limits.h
+index c0c3356..3636644 100644
+--- a/include/networking/session/network_session_limits.h
++++ b/include/networking/session/network_session_limits.h
+@@ -10,8 +10,8 @@
+ // players array (players_initialize: data_new("players", k_odst_maximum_players, ...)).
+ enum
+ {
+-    k_network_session_maximum_peers = 4,
+-    k_network_session_maximum_players = 4,
++    k_network_session_maximum_peers = 16,   /* port: 16-player ODST co-op / Firefight (retail: 4) */
++    k_network_session_maximum_players = 16, /* port: 16-player ODST co-op / Firefight (retail: 4) */
+ };
+ 
+ #endif
+diff --git a/include/networking/session/network_session_parameter_initial_participants_types.h b/include/networking/session/network_session_parameter_initial_participants_types.h
+index 8193871..bf946ae 100644
+--- a/include/networking/session/network_session_parameter_initial_participants_types.h
++++ b/include/networking/session/network_session_parameter_initial_participants_types.h
+@@ -2,12 +2,17 @@
+ #define NETWORKING_SESSION_NETWORK_SESSION_PARAMETER_INITIAL_PARTICIPANTS_TYPES_H
+ 
+ #include "game/game_options.h"
++#include "networking/session/network_session_limits.h"
+ #include <stddef.h>
+ 
+ struct s_network_initial_machine_options
+ {
+     unsigned long valid_machine_mask;
++#if defined(HALO3_64BIT)
++    s_machine_identifier machines[k_network_session_maximum_peers];
++#else
+     s_machine_identifier machines[4];
++#endif
+     bool local_machine_exists;
+     s_machine_identifier local_machine;
+ };
+@@ -21,11 +26,20 @@ struct s_network_session_parameter_initial_participants
+ {
+     bool valid;
+     s_network_initial_machine_options machine_options;
++#if defined(HALO3_64BIT)
++    s_network_initial_player_options player_options[k_odst_maximum_players];
++#else
+     s_network_initial_player_options player_options[4];
++#endif
+ };
++#if !defined(HALO3_64BIT)
+ static_assert(sizeof(s_network_initial_machine_options) == 0x24, "ODST initial machine options");
+ static_assert(sizeof(s_network_initial_player_options) == 0x260, "ODST initial player options");
+ static_assert(sizeof(s_network_session_parameter_initial_participants) == 0x9a8, "ODST initial participants");
+ static_assert(offsetof(s_network_session_parameter_initial_participants, player_options) == 0x28, "ODST initial players");
++#else
++static_assert(sizeof(((s_network_initial_machine_options *)0)->machines) / sizeof(s_machine_identifier) == k_network_session_maximum_peers, "ODST 64-bit initial machine slots");
++static_assert(sizeof(((s_network_session_parameter_initial_participants *)0)->player_options) / sizeof(s_network_initial_player_options) == k_odst_maximum_players, "ODST 64-bit initial player slots");
++#endif
+ 
+ #endif // NETWORKING_SESSION_NETWORK_SESSION_PARAMETER_INITIAL_PARTICIPANTS_TYPES_H
 diff --git a/port/build/CMakeLists.txt b/port/build/CMakeLists.txt
 index 3c125e1..0659691 100644
 --- a/port/build/CMakeLists.txt
@@ -76,6 +259,83 @@ index 3c125e1..0659691 100644
  target_include_directories(halo3_sdk PRIVATE ${halo3_includes})
  target_include_directories(halo3_sdk SYSTEM PRIVATE ${halo3_system_includes})
  
+diff --git a/port/data/texture_convert.cpp b/port/data/texture_convert.cpp
+index 5fb6034..eb4b188 100644
+--- a/port/data/texture_convert.cpp
++++ b/port/data/texture_convert.cpp
+@@ -1418,3 +1418,52 @@ extern "C" int halo3_bitmap_interleaved_sources(
+     }
+     return 1;
+ }
++
++extern "C" int PORT_MS_ABI port_texture_convert_linear_pc(
++    uint32_t fmt, uint32_t width, uint32_t height, uint32_t depth,
++    uint32_t mip_count, uint32_t array_layers,
++    const void *src, size_t src_bytes,
++    void *dst, size_t dst_cap, size_t *out_bytes)
++{
++    uint32_t bw = 1u, bh = 1u, bpb = 0u;
++    switch (fmt) {
++    case 0u: case 3u: /* BC1, BC4 */
++        bw = 4u; bh = 4u; bpb = 8u; break;
++    case 1u: case 2u: case 4u: case 5u: /* BC2, BC3, BC5, BC7 */
++        bw = 4u; bh = 4u; bpb = 16u; break;
++    case 6u: case 7u: /* RGBA8, BGRA8 */
++        bw = 1u; bh = 1u; bpb = 4u; break;
++    case 8u: /* R8 */
++        bw = 1u; bh = 1u; bpb = 1u; break;
++    case 9u: /* R8G8 */
++        bw = 1u; bh = 1u; bpb = 2u; break;
++    default:
++        return 0;
++    }
++    if (!width || !height || !depth || !mip_count || !array_layers)
++        return 0;
++
++    size_t total = 0u;
++    for (uint32_t layer = 0; layer < array_layers; layer++) {
++        uint32_t mw = width, mh = height, md = depth;
++        for (uint32_t m = 0; m < mip_count; m++) {
++            uint32_t bx = (mw + bw - 1u) / bw;
++            uint32_t by = (mh + bh - 1u) / bh;
++            size_t mip_sz = (size_t)bx * (size_t)by * (size_t)md * (size_t)bpb;
++            if (mip_sz == 0u || total > ((size_t)-1) - mip_sz)
++                return 0;
++            total += mip_sz;
++            mw = mw > 1u ? (mw >> 1) : 1u;
++            mh = mh > 1u ? (mh >> 1) : 1u;
++            md = md > 1u ? (md >> 1) : 1u;
++        }
++    }
++    if (out_bytes)
++        *out_bytes = total;
++    if (!src || !dst)
++        return (out_bytes != 0) ? 1 : 0;
++    if (total > src_bytes || total > dst_cap)
++        return 0;
++    memcpy(dst, src, total);
++    return 1;
++}
+diff --git a/port/data/texture_convert.h b/port/data/texture_convert.h
+index ceda78c..afa200c 100644
+--- a/port/data/texture_convert.h
++++ b/port/data/texture_convert.h
+@@ -288,6 +288,15 @@ uint32_t xenos_xg_address_2d_tiled_offset(uint32_t x, uint32_t y, uint32_t width
+ /* Converts one Xenos 7e3 float (10 bits: 3-bit exponent, 7-bit mantissa) or 2-bit alpha to IEEE half. */
+ uint16_t xenos_float7e3_to_half(uint32_t bits10);
+ 
++/* Linear row-major PC/MCC v13 texture copy fast-path (bypasses Xenos untiling for Vulkan staging).
++ * fmt matches e_mcc_v13_tex_fmt (0=BC1, 1=BC2, 2=BC3, 3=BC4, 4=BC5, 5=BC7, 6=RGBA8, 7=BGRA8, 8=R8, 9=R8G8).
++ * Returns 1 on success and writes total copied bytes to *out_bytes. */
++int PORT_MS_ABI port_texture_convert_linear_pc(
++    uint32_t fmt, uint32_t width, uint32_t height, uint32_t depth,
++    uint32_t mip_count, uint32_t array_layers,
++    const void *src, size_t src_bytes,
++    void *dst, size_t dst_cap, size_t *out_bytes);
++
+ #ifdef __cplusplus
+ }
+ #endif
 diff --git a/port/packaging/launcher_linux.c b/port/packaging/launcher_linux.c
 index 7cf7768..e71afd0 100644
 --- a/port/packaging/launcher_linux.c
@@ -141,7 +401,7 @@ index a109077..2b79158 100644
  
  struct s_achievements_exit_flush_registration {
 diff --git a/port/probe/extra/guide_ingame_ui.cpp b/port/probe/extra/guide_ingame_ui.cpp
-index 2dd7074..70ae614 100644
+index 2dd7074..3318726 100644
 --- a/port/probe/extra/guide_ingame_ui.cpp
 +++ b/port/probe/extra/guide_ingame_ui.cpp
 @@ -39,9 +39,12 @@
@@ -222,7 +482,7 @@ index 2dd7074..70ae614 100644
          char sub[GUIDE_LABEL * 2];
          sub[0] = 0;
          long sn = 0;
-@@ -2425,8 +2439,1531 @@ D3DTexture *port_ui_hd_text_glyph(e_port_hd_font_family family, int strike_size,
+@@ -2425,8 +2439,1626 @@ D3DTexture *port_ui_hd_text_glyph(e_port_hd_font_family family, int strike_size,
      return g_hd_atlas.texture;
  }
  
@@ -1497,8 +1757,9 @@ index 2dd7074..70ae614 100644
 +        return;
 +
 +    const bool kbm = port_input_last_source_is_kbm() != 0;
++    const bool is_odst = (pv.is_odst != 0);
 +
-+    /* Frosted retail blur backdrop + ODST tactical charcoal card */
++    /* Authentic frosted retail blur backdrop + clean vertical vignette (no heavy outer box) */
 +    {
 +        s_gui_bitmap_widget_render_data blur_data;
 +        memset(&blur_data, 0, sizeof(blur_data));
@@ -1516,245 +1777,339 @@ index 2dd7074..70ae614 100644
 +    }
 +    fill_vertical(frame, -frame->x / frame->scale, -frame->y / frame->scale,
 +                  (frame->width - frame->x) / frame->scale, (frame->height - frame->y) / frame->scale,
-+                  k_backdrop_top, k_backdrop_bottom);
++                  is_odst ? 0xC808090Bu : 0xB809111Eu,
++                  is_odst ? 0xE6040507u : 0xDC050911u);
 +
-+    const float x0 = 36.0f, y0 = 38.0f, x1 = 1116.0f, y1 = 606.0f;
-+    fill_vertical(frame, x0, y0, x1, y1, k_card_top, k_card_bottom);
-+    outline(frame, x0, y0, x1, y1, k_card_border);
-+    draw_card_brackets(frame, x0, y0, x1, y1);
++    /* Header (authentic Halo 3 / ODST open header with subtle rule) */
++    const char *title_str = (pv.mode == 0) ? "SELECT MISSION" :
++                            (pv.mode == 2) ? "SELECT FIREFIGHT MAP" : "SELECT MAP";
++    text_line(frame, title_str, k_font_title, 56.0f, 44.0f, 760.0f, 42.0f,
++              k_hilite, _text_justification_left, true);
 +
-+    /* Header + clickable top-right BACK button */
-+    fill_vertical(frame, x0 + 1.0f, y0 + 1.0f, x1 - 1.0f, 96.0f, k_header_top, k_header_bottom);
-+    rule(frame, x0 + 8.0f, x1 - 8.0f, 96.0f, k_rule);
-+    char hdr[96];
-+    _snprintf(hdr, sizeof(hdr), "SELECT MAP - %s", pv.mode_label[0] ? pv.mode_label : "MAPS");
-+    text_line(frame, hdr, k_font_title, 58.0f, 46.0f, 970.0f, 40.0f, k_hilite, _text_justification_left, true);
++    char counts_str[128];
++    _snprintf(counts_str, sizeof(counts_str), "XBOX %d   |   MCC %d   |   WORKSHOP %d",
++              pv.xbox_count, pv.mcc_count, pv.workshop_count);
++    text_line(frame, counts_str, k_font_small, 760.0f, 60.0f, 1096.0f, k_line_small,
++              k_ice, _text_justification_right, true);
++    rule(frame, 56.0f, 1096.0f, 94.0f, k_rule);
 +
-+    const bool back_hov = (pv.hover_btn == 0);
-+    fill(frame, 996.0f, 48.0f, 1100.0f, 78.0f, back_hov ? 0x994A3B1Eu : 0x5518191Cu);
-+    outline(frame, 996.0f, 48.0f, 1100.0f, 78.0f, back_hov ? k_amber : k_rule);
-+    text_line(frame, "BACK [ESC]", k_font_small, 996.0f, 54.0f, 1100.0f, k_line_small,
-+              back_hov ? k_white : k_hilite, _text_justification_center, true);
-+
-+    /* XBOX | MCC Tab Bar */
-+    fill_vertical(frame, x0 + 1.0f, 97.0f, x1 - 1.0f, 130.0f, 0x3A000000u, 0x16000000u);
-+    rule(frame, x0 + 8.0f, x1 - 8.0f, 130.0f, k_rule);
++    /* Category tabs above left map list (x: 56..498, y: 104..136) */
 +    {
++        const unsigned long tab_bg = is_odst ? 0x48141416u : 0x400E1B2Eu;
++        const unsigned long tab_hov = is_odst ? 0x44D9A54Cu : 0x33698CBCu;
++        fill(frame, 56.0f, 104.0f, 498.0f, 136.0f, tab_bg);
++        outline(frame, 56.0f, 104.0f, 498.0f, 136.0f, k_pane_border);
++
 +        const wchar_t lb[] = { kbm ? (wchar_t)port_keycap_character("Q", k_keycap_silver) : (wchar_t)_ui_character_left_bumper, 0 };
 +        const wchar_t rb[] = { kbm ? (wchar_t)port_keycap_character("E", k_keycap_silver) : (wchar_t)_ui_character_right_bumper, 0 };
-+        text(frame, lb, k_font_body, 58.0f, 102.0f, 92.0f, 128.0f, k_white, _text_justification_left, false);
-+        text(frame, rb, k_font_body, 1060.0f, 102.0f, 1094.0f, 128.0f, k_white, _text_justification_right, false);
++        text(frame, lb, k_font_small, 60.0f, 110.0f, 84.0f, 134.0f, k_hilite, _text_justification_left, false);
++        text(frame, rb, k_font_small, 470.0f, 110.0f, 494.0f, 134.0f, k_hilite, _text_justification_right, false);
 +
-+        char t_xb[48], t_mc[48];
-+        _snprintf(t_xb, sizeof(t_xb), "XBOX (%d)", pv.xbox_count);
-+        _snprintf(t_mc, sizeof(t_mc), "MCC / WORKSHOP (%d)", pv.mcc_count);
-+        const char *tlabels[2] = { t_xb, t_mc };
-+        for (int t = 0; t < 2; t++) {
-+            const float tx0 = (t == 0) ? 96.0f : 576.0f;
-+            const float tx1 = tx0 + 480.0f;
++        const struct { float x0, x1; const char *lbl; } tabs[3] = {
++            { 84.0f,  212.0f, "XBOX 360" },
++            { 213.0f, 341.0f, "MCC" },
++            { 342.0f, 470.0f, "WORKSHOP" }
++        };
++        for (int t = 0; t < 3; t++) {
 +            const bool active = (pv.tab == t);
 +            const bool hover = (pv.hover_tab == t);
-+            if (hover && !active)
-+                fill(frame, tx0 + 8.0f, 100.0f, tx1 - 8.0f, 127.0f, 0x26D9A54Cu);
-+            text_line(frame, tlabels[t], k_font_small, tx0 + 8.0f, 104.0f, tx1 - 8.0f, k_line_small,
++            if (active)
++                fill(frame, tabs[t].x0, 105.0f, tabs[t].x1, 135.0f, is_odst ? 0x44422620u : 0x44223C5Eu);
++            else if (hover)
++                fill(frame, tabs[t].x0, 105.0f, tabs[t].x1, 135.0f, tab_hov);
++            text_line(frame, tabs[t].lbl, k_font_small, tabs[t].x0, 111.0f, tabs[t].x1, k_line_small,
 +                      active ? k_white : (hover ? k_hilite : k_ice), _text_justification_center, true);
 +            if (active)
-+                fill_horizontal(frame, tx0 + 60.0f, 127.0f, tx1 - 60.0f, 129.5f, k_amber, k_amber);
++                fill_horizontal(frame, tabs[t].x0 + 10.0f, 133.0f, tabs[t].x1 - 10.0f, 135.5f, k_amber, k_amber);
++            if (t < 2)
++                fill(frame, tabs[t].x1, 110.0f, tabs[t].x1 + 1.0f, 130.0f, k_pane_border);
 +        }
 +    }
 +
-+    /* Status strip */
-+    fill(frame, 52.0f, 138.0f, 1100.0f, 166.0f, 0x440D0E10u);
-+    outline(frame, 52.0f, 138.0f, 1100.0f, 166.0f, k_pane_border);
-+    char strip[220];
-+    if (pv.tab == 0) {
-+        _snprintf(strip, sizeof(strip), "SOURCE: XBOX 360 v11 NATIVE  |  FILTER: %s  |  Select row 0 or any map to open native selector",
-+                  pv.mode_label);
-+    } else {
-+        _snprintf(strip, sizeof(strip), "WORKSHOP (%s): %s",
-+                  pv.workshop_is_manual ? "MANUAL" : "AUTO",
-+                  pv.workshop_dir[0] ? pv.workshop_dir : "Not Detected - press [F] to set folder");
-+    }
-+    text_line(frame, strip, k_font_small, 62.0f, 143.0f, 1090.0f, k_line_small,
-+              (pv.tab == 1 && !pv.workshop_dir[0]) ? k_amber : k_ice, _text_justification_left, false);
++    /* Left Map List Pane (x: 56..498, y: 144..540) */
++    fill(frame, 56.0f, 144.0f, 498.0f, 540.0f, k_pane);
++    outline(frame, 56.0f, 144.0f, 498.0f, 540.0f, k_pane_border);
++    draw_card_brackets(frame, 56.0f, 144.0f, 498.0f, 540.0f);
 +
-+    /* Left list pane */
-+    fill(frame, 52.0f, 174.0f, 546.0f, 530.0f, k_pane);
-+    outline(frame, 52.0f, 174.0f, 546.0f, 530.0f, k_pane_border);
++    const int n_rows = (pv.tab == FB_PICKER_TAB_XBOX) ? (pv.xbox_count + 1) :
++                       (pv.tab == FB_PICKER_TAB_MCC) ? pv.mcc_count : pv.workshop_count;
 +
-+    const int n_rows = (pv.tab == 0) ? (1 + pv.xbox_count) : pv.mcc_count;
 +    if (n_rows == 0) {
-+        text_line(frame, "No matching MCC/Workshop maps.", k_font_body, 66.0f, 320.0f, 532.0f, k_line_body,
-+                  k_hilite, _text_justification_center, false);
-+        text_line(frame, "Press [F] to choose Workshop/Mods dir.", k_font_small, 66.0f, 350.0f, 532.0f, k_line_small,
-+                  k_ice, _text_justification_center, false);
++        text_line(frame, (pv.tab == FB_PICKER_TAB_WORKSHOP) ? "No Workshop maps found." : "No MCC maps found.",
++                  k_font_body, 70.0f, 304.0f, 484.0f, k_line_body, k_hilite, _text_justification_center, false);
++        text_line(frame, "Press [F / X] to choose your mods folder.",
++                  k_font_small, 70.0f, 336.0f, 484.0f, k_line_small, k_ice, _text_justification_center, false);
 +    } else {
 +        for (int vi = 0; vi < FB_PICKER_VISIBLE_ROWS; vi++) {
 +            const int ri = pv.scroll_top + vi;
 +            if (ri >= n_rows) break;
-+            const float ry0 = 174.0f + (float)vi * 32.0f;
++            const float ry0 = 148.0f + (float)vi * 32.0f;
 +            const float ry1 = ry0 + 30.0f;
 +            const bool sel = (ri == pv.selected_row);
 +            const bool hov = (vi == pv.hover_row);
-+            if (sel)
-+                focus_bar(frame, 54.0f, ry0, 544.0f, ry1, 0.85f, 1.0f);
-+            else if (hov)
-+                fill(frame, 54.0f, ry0, 544.0f, ry1, 0x33403420u);
-+            else if (vi & 1)
-+                fill(frame, 54.0f, ry0, 544.0f, ry1, 0x1A000000u);
 +
-+            if (pv.tab == 0) {
-+                if (ri == 0) {
-+                    text_line(frame, "> OPEN NATIVE XBOX 360 SELECTOR...", k_font_small,
-+                              64.0f, ry0 + 6.0f, 534.0f, k_line_small,
++            if (sel)
++                focus_bar(frame, 58.0f, ry0, 490.0f, ry1, 0.90f, 1.0f);
++            else if (hov)
++                fill(frame, 58.0f, ry0, 490.0f, ry1, is_odst ? 0x33403420u : 0x33203A5Cu);
++            else if (vi & 1)
++                fill(frame, 58.0f, ry0, 490.0f, ry1, 0x1A000000u);
++
++            if (pv.tab == FB_PICKER_TAB_XBOX) {
++                if (ri == pv.xbox_count) {
++                    text_line(frame, "Native Xbox Selector (Variants)...", k_font_small,
++                              68.0f, ry0 + 6.0f, 412.0f, k_line_small,
 +                              sel ? k_white : k_amber, _text_justification_left, true);
++                    text_line(frame, "NATIVE", k_font_small, 414.0f, ry0 + 6.0f, 484.0f, k_line_small,
++                              sel ? k_white : k_amber, _text_justification_right, true);
 +                } else {
-+                    const struct s_mcc_map_entry *e = faber_map_picker_get_xbox_entry(ri - 1);
++                    const struct s_mcc_map_entry *e = faber_map_picker_get_xbox_entry(ri);
 +                    if (e) {
 +                        char sz[24];
 +                        mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
-+                        text_line(frame, e->title, k_font_small, 64.0f, ry0 + 6.0f, 444.0f, k_line_small,
++                        text_line(frame, e->title, k_font_small, 68.0f, ry0 + 6.0f, 408.0f, k_line_small,
 +                                  sel ? k_white : k_hilite, _text_justification_left, false);
-+                        text_line(frame, sz, k_font_small, 448.0f, ry0 + 6.0f, 536.0f, k_line_small,
++                        text_line(frame, sz, k_font_small, 412.0f, ry0 + 6.0f, 484.0f, k_line_small,
 +                                  k_ice, _text_justification_right, false);
 +                    }
 +                }
-+            } else {
++            } else if (pv.tab == FB_PICKER_TAB_MCC) {
 +                const struct s_mcc_map_entry *e = faber_map_picker_get_mcc_entry(ri);
 +                if (e) {
-+                    char sz[24];
-+                    mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
-+                    const unsigned long badge_col = e->is_workshop ? k_amber : 0xFF38BDF8u;
-+                    text_line(frame, e->is_workshop ? "[WS]" : "[MCC]", k_font_small,
-+                              62.0f, ry0 + 6.0f, 110.0f, k_line_small,
-+                              badge_col, _text_justification_left, true);
-+                    text_line(frame, e->title, k_font_small, 114.0f, ry0 + 6.0f, 446.0f, k_line_small,
++                    const bool ready = (faber_map_picker_mcc_has_xbox_match(ri) != 0);
++                    const bool staged = (pv.staged_tab == FB_PICKER_TAB_MCC && pv.staged_index == ri);
++                    char badge[24];
++                    unsigned long bcol = k_ice;
++                    if (staged) { _snprintf(badge, sizeof(badge), "STAGED"); bcol = 0xFF34D399u; }
++                    else if (ready) { _snprintf(badge, sizeof(badge), "READY"); bcol = 0xFF34D399u; }
++                    else { mcc_format_size(e->file_size_bytes, badge, sizeof(badge)); }
++                    text_line(frame, e->title, k_font_small, 68.0f, ry0 + 6.0f, 406.0f, k_line_small,
 +                              sel ? k_white : k_hilite, _text_justification_left, false);
-+                    text_line(frame, sz, k_font_small, 450.0f, ry0 + 6.0f, 536.0f, k_line_small,
-+                              k_ice, _text_justification_right, false);
++                    text_line(frame, badge, k_font_small, 410.0f, ry0 + 6.0f, 484.0f, k_line_small,
++                              bcol, _text_justification_right, (staged || ready));
++                }
++            } else {
++                const struct s_mcc_map_entry *e = faber_map_picker_get_workshop_entry(ri);
++                if (e) {
++                    const bool staged = (pv.staged_tab == FB_PICKER_TAB_WORKSHOP && pv.staged_index == ri);
++                    char badge[24];
++                    unsigned long bcol = k_ice;
++                    if (staged) { _snprintf(badge, sizeof(badge), "STAGED"); bcol = 0xFF34D399u; }
++                    else { mcc_format_size(e->file_size_bytes, badge, sizeof(badge)); }
++                    text_line(frame, e->title, k_font_small, 68.0f, ry0 + 6.0f, 406.0f, k_line_small,
++                              sel ? k_white : k_hilite, _text_justification_left, false);
++                    text_line(frame, badge, k_font_small, 410.0f, ry0 + 6.0f, 484.0f, k_line_small,
++                              bcol, _text_justification_right, staged);
 +                }
 +            }
 +        }
++
++        /* Thin scrollbar thumb when list overflows */
++        if (n_rows > FB_PICKER_VISIBLE_ROWS) {
++            const float track_y0 = 150.0f, track_y1 = 534.0f, track_h = track_y1 - track_y0;
++            const float frac = (float)FB_PICKER_VISIBLE_ROWS / (float)n_rows;
++            float thumb_h = track_h * frac;
++            if (thumb_h < 28.0f) thumb_h = 28.0f;
++            const float pos = (float)pv.scroll_top / (float)(n_rows - FB_PICKER_VISIBLE_ROWS);
++            const float ty0 = track_y0 + pos * (track_h - thumb_h);
++            fill(frame, 492.0f, track_y0, 495.0f, track_y1, 0x26FFFFFFu);
++            fill(frame, 492.0f, ty0, 495.0f, ty0 + thumb_h, k_amber);
++        }
 +    }
 +
-+    /* Right Inspector pane */
-+    fill(frame, 560.0f, 174.0f, 1100.0f, 530.0f, k_pane);
-+    outline(frame, 560.0f, 174.0f, 1100.0f, 530.0f, k_pane_border);
++    /* Right Map Preview & Details Pane (x: 520..1096, y: 104..540) */
++    fill(frame, 520.0f, 104.0f, 1096.0f, 540.0f, k_pane);
++    outline(frame, 520.0f, 104.0f, 1096.0f, 540.0f, k_pane_border);
++    draw_card_brackets(frame, 520.0f, 104.0f, 1096.0f, 540.0f);
 +
-+    if (pv.tab == 0) {
-+        text_line(frame, "XBOX 360 NATIVE RUNTIME (v11)", k_font_heading, 578.0f, 190.0f, 1084.0f, 28.0f,
-+                  k_hilite, _text_justification_left, true);
-+        rule(frame, 578.0f, 1082.0f, 224.0f, k_rule);
-+        text_line(frame, "Press [Enter] or click any row to open the authentic", k_font_small,
-+                  578.0f, 240.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
-+        text_line(frame, "in-game Xbox 360 map, insertion, and difficulty selector.", k_font_small,
-+                  578.0f, 262.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
-+        if (pv.selected_row > 0) {
-+            const struct s_mcc_map_entry *e = faber_map_picker_get_xbox_entry(pv.selected_row - 1);
-+            if (e) {
-+                char line[196], sz[24];
-+                mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
-+                _snprintf(line, sizeof(line), "Map: %s  (%s)", e->title, sz);
-+                text_line(frame, line, k_font_body, 578.0f, 306.0f, 1084.0f, k_line_body,
-+                          k_white, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "Scenario: %s", e->scenario_path);
-+                text_line(frame, line, k_font_small, 578.0f, 336.0f, 1084.0f, k_line_small,
-+                          k_ice, _text_justification_left, false);
-+            }
-+        }
-+        text_line(frame, "Switch to the MCC / WORKSHOP tab [E / RB] to browse", k_font_small,
-+                  578.0f, 448.0f, 1084.0f, k_line_small, k_dim, _text_justification_left, false);
-+        text_line(frame, "Steam Workshop mods and run Layer 2 v13 diagnostics.", k_font_small,
-+                  578.0f, 470.0f, 1084.0f, k_line_small, k_dim, _text_justification_left, false);
++    const struct s_mcc_map_entry *cur_e = 0;
++    const bool is_native_row = (pv.tab == FB_PICKER_TAB_XBOX && pv.selected_row >= pv.xbox_count);
++    if (pv.tab == FB_PICKER_TAB_XBOX && !is_native_row)
++        cur_e = faber_map_picker_get_xbox_entry(pv.selected_row);
++    else if (pv.tab == FB_PICKER_TAB_MCC)
++        cur_e = faber_map_picker_get_mcc_entry(pv.selected_row);
++    else if (pv.tab == FB_PICKER_TAB_WORKSHOP)
++        cur_e = faber_map_picker_get_workshop_entry(pv.selected_row);
++
++    /* Framed 16:9 Preview Card (x: 536..1080, y: 120..316) */
++    const unsigned long prev_top =
++        (pv.tab == FB_PICKER_TAB_WORKSHOP) ? (is_odst ? 0xCC2C2314u : 0xCC123028u) :
++        (pv.tab == FB_PICKER_TAB_MCC)      ? (is_odst ? 0xCC1E2634u : 0xCC142C4Cu) :
++                                             (is_odst ? 0xCC2B1B18u : 0xCC1A2D46u);
++    const unsigned long prev_bot = is_odst ? 0xEE0B0C0Eu : 0xEE09111Eu;
++    fill_vertical(frame, 536.0f, 120.0f, 1080.0f, 316.0f, prev_top, prev_bot);
++    outline(frame, 536.0f, 120.0f, 1080.0f, 316.0f, k_card_border);
++    draw_card_brackets(frame, 540.0f, 124.0f, 1076.0f, 312.0f);
++
++    /* Subtle tactical horizon stripe inside preview card */
++    fill_horizontal(frame, 537.0f, 218.0f, 1079.0f, 219.0f, 0x22FFFFFFu, 0x05FFFFFFu);
++
++    const char *pill_text = (pv.tab == FB_PICKER_TAB_XBOX) ? "XBOX 360 v11" :
++                            (pv.tab == FB_PICKER_TAB_MCC)  ? "STEAM MCC v13" : "STEAM WORKSHOP";
++    const unsigned long pill_col =
++        (pv.tab == FB_PICKER_TAB_WORKSHOP) ? (is_odst ? k_amber : 0xFF34D399u) :
++        (pv.tab == FB_PICKER_TAB_MCC)      ? 0xFF38BDF8u : k_amber;
++    fill(frame, 548.0f, 132.0f, 694.0f, 156.0f, 0xAA000000u);
++    outline(frame, 548.0f, 132.0f, 694.0f, 156.0f, pill_col);
++    text_line(frame, pill_text, k_font_small, 548.0f, 136.0f, 694.0f, k_line_small,
++              pill_col, _text_justification_center, true);
++
++    if (is_native_row) {
++        text_line(frame, "NATIVE XBOX 360 SELECTOR", k_font_title, 556.0f, 194.0f, 1060.0f, 40.0f,
++                  k_hilite, _text_justification_center, true);
++        fill(frame, 537.0f, 282.0f, 1079.0f, 315.0f, 0x88000000u);
++        text_line(frame, "Full retail map, insertion point, skull, and variant browser", k_font_small,
++                  552.0f, 289.0f, 1064.0f, k_line_small, k_ice, _text_justification_left, false);
++    } else if (cur_e) {
++        char sz[24], cap_line[192];
++        mcc_format_size(cur_e->file_size_bytes, sz, sizeof(sz));
++        text_line(frame, cur_e->title, k_font_title, 556.0f, 194.0f, 1060.0f, 40.0f,
++                  k_white, _text_justification_center, true);
++        fill(frame, 537.0f, 282.0f, 1079.0f, 315.0f, 0x99000000u);
++        _snprintf(cap_line, sizeof(cap_line), "%s", cur_e->mod_title[0] ? cur_e->mod_title : pv.mode_label);
++        text_line(frame, cap_line, k_font_small, 552.0f, 289.0f, 940.0f, k_line_small,
++                  k_hilite, _text_justification_left, false);
++        text_line(frame, sz, k_font_small, 950.0f, 289.0f, 1064.0f, k_line_small,
++                  k_ice, _text_justification_right, true);
 +    } else {
-+        const struct s_mcc_map_entry *e = faber_map_picker_get_mcc_entry(pv.selected_row);
-+        if (!e) {
-+            text_line(frame, "MCC v13 INSPECTOR", k_font_heading, 578.0f, 190.0f, 1084.0f, 28.0f,
-+                      k_hilite, _text_justification_left, true);
-+            text_line(frame, "Subscribe to Halo 3: ODST mods on Steam Workshop", k_font_small,
-+                      578.0f, 240.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
-+            text_line(frame, "or press [F] to point to a custom mods folder.", k_font_small,
-+                      578.0f, 262.0f, 1084.0f, k_line_small, k_ice, _text_justification_left, false);
++        text_line(frame, "NO MAP SELECTED", k_font_heading, 556.0f, 204.0f, 1060.0f, 30.0f,
++                  k_dim, _text_justification_center, true);
++    }
++
++    /* Clean Title & Metadata Block (x: 538..1078, y: 328..474) */
++    if (is_native_row) {
++        text_line(frame, "Retail Xbox 360 Map & Variant Selector", k_font_heading,
++                  538.0f, 330.0f, 1078.0f, 28.0f, k_white, _text_justification_left, true);
++        rule(frame, 538.0f, 1078.0f, 360.0f, k_rule);
++        text_line(frame, "Opens the original in-game Halo 3 / ODST selector with saved map",
++                  k_font_small, 538.0f, 374.0f, 1078.0f, k_line_small, k_ice, _text_justification_left, false);
++        text_line(frame, "variants, Forge canvases, campaign insertion points, and skulls.",
++                  k_font_small, 538.0f, 398.0f, 1078.0f, k_line_small, k_ice, _text_justification_left, false);
++    } else if (cur_e) {
++        text_line(frame, cur_e->title, k_font_heading, 538.0f, 330.0f, 1078.0f, 28.0f,
++                  k_white, _text_justification_left, true);
++        rule(frame, 538.0f, 1078.0f, 360.0f, k_rule);
++
++        char line[240];
++        if (pv.tab == FB_PICKER_TAB_XBOX) {
++            _snprintf(line, sizeof(line), "Scenario: %s", cur_e->scenario_path[0] ? cur_e->scenario_path : cur_e->map_basename);
++            text_line(frame, line, k_font_small, 538.0f, 372.0f, 1078.0f, k_line_small,
++                      k_hilite, _text_justification_left, false);
++            text_line(frame, "Format: Xbox 360 Native (v11)  |  Direct Lobby Load Ready",
++                      k_font_small, 538.0f, 398.0f, 1078.0f, k_line_small,
++                      0xFF34D399u, _text_justification_left, true);
++            text_line(frame, "Press [Enter / A] to load in lobby, or [F / X] for native variants.",
++                      k_font_small, 538.0f, 424.0f, 1078.0f, k_line_small,
++                      k_dim, _text_justification_left, false);
 +        } else {
-+            char line[220], sz[24];
-+            mcc_format_size(e->file_size_bytes, sz, sizeof(sz));
-+            text_line(frame, e->title, k_font_heading, 578.0f, 186.0f, 1084.0f, 28.0f,
-+                      k_white, _text_justification_left, true);
-+            _snprintf(line, sizeof(line), "%s  |  %s  |  %s",
-+                      e->is_workshop ? "STEAM WORKSHOP" : "RETAIL STEAM MCC",
-+                      e->mod_title, sz);
-+            text_line(frame, line, k_font_small, 578.0f, 218.0f, 1084.0f, k_line_small,
-+                      e->is_workshop ? k_amber : 0xFF38BDF8u, _text_justification_left, false);
-+            rule(frame, 578.0f, 1082.0f, 244.0f, k_rule);
-+            if (e->description[0])
-+                text_line(frame, e->description, k_font_small, 578.0f, 252.0f, 1084.0f, k_line_small,
-+                          k_dim, _text_justification_left, false);
++            if (cur_e->description[0]) {
++                text_line(frame, cur_e->description, k_font_small, 538.0f, 370.0f, 1078.0f, k_line_small,
++                          k_hilite, _text_justification_left, false);
++            } else {
++                _snprintf(line, sizeof(line), "Scenario: %s", cur_e->scenario_path[0] ? cur_e->scenario_path : cur_e->map_basename);
++                text_line(frame, line, k_font_small, 538.0f, 370.0f, 1078.0f, k_line_small,
++                          k_hilite, _text_justification_left, false);
++            }
++
 +            if (pv.probe_valid && pv.probe.valid_v13) {
 +                const struct s_mcc_v13_probe_report *pr = &pv.probe;
-+                _snprintf(line, sizeof(line), "Format: MCC v%u  |  Engine: 0x%X (%s)",
-+                          pr->hdr.version, pr->hdr.engine_id, pr->engine_matches_host ? "MATCH" : "MISMATCH");
-+                text_line(frame, line, k_font_small, 578.0f, 284.0f, 1084.0f, k_line_small,
-+                          pr->engine_matches_host ? k_hilite : k_amber, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "Scenario: %s", pr->hdr.scenario_path);
-+                text_line(frame, line, k_font_small, 578.0f, 306.0f, 1084.0f, k_line_small,
++                const bool is_staged = (pv.staged_tab == pv.tab && pv.staged_index == pv.selected_row);
++                const char *status_txt = is_staged ? "L2 VERIFIED (DIAGNOSTIC ONLY) - Arena/shaders/audio OK; v13 boot WIP" :
++                                         pr->has_matching_xbox_scenario ? "XBOX v11 MATCH READY - [Enter/A] loads Xbox map | [G/X] inspects v13" :
++                                         "MCC v13 ARCHIVE (DIAGNOSTIC ONLY) - [Enter/A] to verify Layer 2";
++                text_line(frame, status_txt, k_font_small, 538.0f, 396.0f, 1078.0f, k_line_small,
++                          (is_staged || pr->has_matching_xbox_scenario) ? 0xFF34D399u : k_amber,
++                          _text_justification_left, true);
++
++                _snprintf(line, sizeof(line), "Tags: %u  |  Arena: %.1f MB  |  rmt2: %u  |  FSB5: %u smp  |  shared.map: %s",
++                          pr->instance_count, (double)pr->hdr.tags_size / (1024.0 * 1024.0),
++                          pr->rmt2_total, pr->fsb5_total_samples,
++                          pr->shared_map_found ? "FOUND" : "MISSING");
++                text_line(frame, line, k_font_small, 538.0f, 422.0f, 1078.0f, k_line_small,
 +                          k_ice, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "Tags: %u (%u groups)  |  Arena: %.1f MB",
-+                          pr->instance_count, pr->group_count, (double)pr->hdr.tags_size / (1024.0 * 1024.0));
-+                text_line(frame, line, k_font_small, 578.0f, 330.0f, 1084.0f, k_line_small,
-+                          k_white, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "scnr:%u  sbsp:%u  bitm:%u  snd!:%u  rmsh:%u",
-+                          pr->cnt_scnr, pr->cnt_sbsp, pr->cnt_bitm, pr->cnt_snd, pr->cnt_rmsh);
-+                text_line(frame, line, k_font_small, 578.0f, 354.0f, 1084.0f, k_line_small,
-+                          k_ice, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "rmt2 shaders: %u / %u std templates  |  pixl:%u  vtsh:%u",
-+                          pr->rmt2_standard_templates, pr->rmt2_total, pr->cnt_pixl, pr->cnt_vtsh);
-+                text_line(frame, line, k_font_small, 578.0f, 376.0f, 1084.0f, k_line_small,
-+                          k_ice, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "shared.map: %s  |  play:%u  zone:%u",
-+                          pr->shared_map_found ? "FOUND" : (pr->needs_shared_map ? "MISSING" : "NOT REQUIRED"),
-+                          pr->cnt_play, pr->cnt_zone);
-+                text_line(frame, line, k_font_small, 578.0f, 398.0f, 1084.0f, k_line_small,
-+                          pr->shared_map_found ? 0xFF34D399u : k_amber, _text_justification_left, false);
-+                _snprintf(line, sizeof(line), "Layer 2: v13 prototype parser & arena dry-run ready.");
-+                text_line(frame, line, k_font_small, 578.0f, 430.0f, 1084.0f, k_line_small,
-+                          k_dim, _text_justification_left, false);
 +            } else {
-+                text_line(frame, "Probing MCC v13 cache header...", k_font_small, 578.0f, 290.0f, 1084.0f, k_line_small,
-+                          k_ice, _text_justification_left, false);
++                text_line(frame, "Probing MCC v13 cache header...", k_font_small,
++                          538.0f, 396.0f, 1078.0f, k_line_small, k_ice, _text_justification_left, false);
 +            }
++
++            _snprintf(line, sizeof(line), "Folder (%s): %s",
++                      pv.workshop_is_manual ? "MANUAL" : "AUTO",
++                      pv.workshop_dir[0] ? pv.workshop_dir : "Not detected - press [F / X] to set");
++            text_line(frame, line, k_font_small, 538.0f, 448.0f, 1078.0f, k_line_small,
++                      pv.workshop_dir[0] ? k_dim : k_amber, _text_justification_left, false);
 +        }
++    } else {
++        text_line(frame, "No maps in this category", k_font_heading,
++                  538.0f, 330.0f, 1078.0f, 28.0f, k_hilite, _text_justification_left, true);
++        rule(frame, 538.0f, 1078.0f, 360.0f, k_rule);
++        text_line(frame, "Subscribe to Halo 3 / ODST mods on Steam Workshop or press [F / X]",
++                  k_font_small, 538.0f, 376.0f, 1078.0f, k_line_small, k_ice, _text_justification_left, false);
++        text_line(frame, "to select a custom folder containing MCC .map mods.",
++                  k_font_small, 538.0f, 400.0f, 1078.0f, k_line_small, k_ice, _text_justification_left, false);
 +    }
 +
++    /* Live Staging / Clickable Action Status Bar (x: 536..1080, y: 482..524) */
 +    if (pv.stage_banner[0]) {
-+        fill(frame, 572.0f, 476.0f, 1088.0f, 520.0f, pv.stage_ok ? 0x66123828u : 0x663A1E14u);
-+        outline(frame, 572.0f, 476.0f, 1088.0f, 520.0f, pv.stage_ok ? 0xFF34D399u : k_amber);
-+        text_line(frame, pv.stage_banner, k_font_small, 582.0f, 489.0f, 1078.0f, k_line_small,
++        const unsigned long sb_bg = pv.staging_in_progress ? 0x662C2810u :
++                                    pv.stage_ok ? 0x66123828u : 0x663A1E14u;
++        const unsigned long sb_bd = (pv.hover_btn == 5) ? k_white :
++                                    pv.staging_in_progress ? k_amber :
++                                    pv.stage_ok ? 0xFF34D399u : k_amber;
++        fill(frame, 536.0f, 482.0f, 1080.0f, 524.0f, sb_bg);
++        outline(frame, 536.0f, 482.0f, 1080.0f, 524.0f, sb_bd);
++        text_line(frame, pv.stage_banner, k_font_small, 548.0f, 495.0f, 1068.0f, k_line_small,
 +                  k_white, _text_justification_left, false);
++    } else if (pv.tab != FB_PICKER_TAB_XBOX && cur_e) {
++        const bool hov = (pv.hover_btn == 5);
++        fill(frame, 536.0f, 482.0f, 1080.0f, 524.0f, hov ? 0x55223C5Eu : 0x33142034u);
++        outline(frame, 536.0f, 482.0f, 1080.0f, 524.0f, hov ? k_amber : k_pane_border);
++        const char *cta = (pv.tab == FB_PICKER_TAB_MCC)
++            ? "[G] Click here to verify MCC v13 Layer 2 arena (diagnostic only)"
++            : "[Enter / A] Click here to verify Workshop v13 Layer 2 (v13 boot WIP)";
++        text_line(frame, cta, k_font_small, 548.0f, 495.0f, 1068.0f, k_line_small,
++                  hov ? k_white : k_hilite, _text_justification_left, false);
 +    }
 +
-+    fill_vertical(frame, x0 + 1.0f, 550.0f, x1 - 1.0f, y1 - 1.0f, k_footer, 0xCC000000u);
-+    rule(frame, x0 + 8.0f, x1 - 8.0f, 550.0f, k_rule);
++    /* Authentic Inline Bottom Prompt Bar (1:1 match with faber_map_picker_pointer hitboxes) */
++    rule(frame, 56.0f, 1096.0f, 554.0f, k_rule);
++    fill_vertical(frame, -frame->x / frame->scale, 555.0f,
++                  (frame->width - frame->x) / frame->scale, 640.0f, 0x55000000u, 0xAA000000u);
 +    {
-+        const struct { float x0, x1; const char *lbl; int id; } btns[4] = {
-+            { 52.0f, 342.0f, (pv.tab == 0) ? "[ENTER] OPEN NATIVE SELECTOR" : "[ENTER] LAYER 2 PROTOTYPE LOAD", 1 },
-+            { 354.0f, 616.0f, "[F] SET WORKSHOP DIR...", 2 },
-+            { 628.0f, 784.0f, "[R] RESCAN", 3 },
-+            { 944.0f, 1100.0f, "[ESC] BACK", 0 }
-+        };
-+        for (int b = 0; b < 4; b++) {
-+            const bool hov = (pv.hover_btn == btns[b].id);
-+            fill(frame, btns[b].x0, 562.0f, btns[b].x1, 592.0f, hov ? 0x994A3B1Eu : 0x5518191Cu);
-+            outline(frame, btns[b].x0, 562.0f, btns[b].x1, 592.0f, hov ? k_amber : k_rule);
-+            text_line(frame, btns[b].lbl, k_font_small, btns[b].x0, 568.0f, btns[b].x1, k_line_small,
-+                      hov ? k_white : k_hilite, _text_justification_center, true);
++        const char *pri_lbl =
++            (pv.staging_in_progress) ? "VERIFYING..." :
++            (pv.tab == FB_PICKER_TAB_XBOX) ? (is_native_row ? "OPEN SELECTOR" : "SELECT MAP") :
++            (pv.tab == FB_PICKER_TAB_MCC && pv.probe_valid && pv.probe.has_matching_xbox_scenario) ? "SELECT MAP" :
++            "VERIFY v13 (L2)";
++
++        draw_footer_prompt_btn(frame, kbm, "Enter", k_keycap_green, _ui_character_a_button,
++                               pri_lbl, 56.0f, 586.0f, 268.0f, pv.hover_btn == 1, true);
++        if (pv.tab == FB_PICKER_TAB_XBOX) {
++            draw_footer_prompt_btn(frame, kbm, "F", k_keycap_blue, _ui_character_x_button,
++                                   "NATIVE SELECTOR", 278.0f, 586.0f, 474.0f, pv.hover_btn == 2, false);
++            draw_footer_prompt_btn(frame, kbm, "R", k_keycap_gold, _ui_character_y_button,
++                                   "RESCAN", 484.0f, 586.0f, 694.0f, pv.hover_btn == 3, false);
++        } else if (pv.tab == FB_PICKER_TAB_MCC) {
++            draw_footer_prompt_btn(frame, kbm, "G", k_keycap_blue, _ui_character_x_button,
++                                   "INSPECT v13", 278.0f, 586.0f, 474.0f, pv.hover_btn == 2, true);
++            draw_footer_prompt_btn(frame, kbm, "F", k_keycap_silver, _ui_character_right_bumper,
++                                   "WORKSHOP FOLDER", 484.0f, 586.0f, 694.0f, pv.hover_btn == 3, false);
++            draw_footer_prompt_btn(frame, kbm, "R", k_keycap_gold, _ui_character_y_button,
++                                   "RESCAN", 704.0f, 586.0f, 840.0f, pv.hover_btn == 4, false);
++        } else {
++            draw_footer_prompt_btn(frame, kbm, "F", k_keycap_blue, _ui_character_x_button,
++                                   "WORKSHOP FOLDER", 278.0f, 586.0f, 474.0f, pv.hover_btn == 2, false);
++            draw_footer_prompt_btn(frame, kbm, "R", k_keycap_gold, _ui_character_y_button,
++                                   "RESCAN", 484.0f, 586.0f, 694.0f, pv.hover_btn == 3, false);
 +        }
++        draw_footer_prompt_btn(frame, kbm, "Esc", k_keycap_red, _ui_character_b_button,
++                               "BACK", 960.0f, 586.0f, 1096.0f, pv.hover_btn == 0, false);
 +    }
 +}
 +
  extern "C" void guide_ingame_ui_render(void)
  {
      s_guide_render_state *state = &g_guide_render;
-@@ -2462,7 +3999,21 @@ extern "C" void guide_ingame_ui_render(void)
+@@ -2462,7 +4094,21 @@ extern "C" void guide_ingame_ui_render(void)
      // a toast, over the guide (asked every frame, the guide shown or not: its clock runs in drawable frames)
      guide_toast toast;
      const bool toast_shows = guide_ingame_toast_frame(now, drawable, &toast) != 0;
@@ -1777,7 +2132,7 @@ index 2dd7074..70ae614 100644
          return; // nothing to draw: no state touched
      s_frame frame;
      frame.width = (float)c_rasterizer::render_globals.width;
-@@ -2540,6 +4091,18 @@ extern "C" void guide_ingame_ui_render(void)
+@@ -2540,6 +4186,18 @@ extern "C" void guide_ingame_ui_render(void)
      }
      if (toast_shows)
          draw_toast(&frame, &toast, guide ? card : NULL);
@@ -6964,7 +7319,7 @@ index 20f1be1..c936255 100644
      return storage ? new (storage) c_pc_settings_pane(name) : nullptr;
  }
 diff --git a/port/probe/extra/ui_mouse.cpp b/port/probe/extra/ui_mouse.cpp
-index fc59373..fb93c34 100644
+index fc59373..1825dac 100644
 --- a/port/probe/extra/ui_mouse.cpp
 +++ b/port/probe/extra/ui_mouse.cpp
 @@ -1,4 +1,5 @@
@@ -6973,7 +7328,7 @@ index fc59373..fb93c34 100644
  #include "interface/c_gui_list_item_widget.h"
  #include "interface/c_gui_list_widget.h"
  #include "interface/c_gui_screen_widget.h"
-@@ -270,8 +271,19 @@ bool handle_pointer(c_gui_screen_widget *screen, e_window_index window, const po
+@@ -270,8 +271,20 @@ bool handle_pointer(c_gui_screen_widget *screen, e_window_index window, const po
  
  } // namespace
  
@@ -6984,7 +7339,8 @@ index fc59373..fb93c34 100644
  void port_ui_mouse_tick()
  {
 +    if (is_x360_pure()) { port_input_set_ui_cursor_mode(false); return; }
-+    if (!guide_showing() && !port_xam_ui_showing() && faber_native_browser_is_active()) {
++    if (!guide_showing() && !port_xam_ui_showing() &&
++        (faber_native_browser_is_active() || faber_native_achievements_is_active() || faber_map_picker_is_active())) {
 +        port_input_set_ui_cursor_mode(true);
 +        port_ui_mouse_event discard;
 +        while (port_input_next_ui_mouse_event(&discard)) {}
@@ -7570,7 +7926,7 @@ index 04a60d1..78438ba 100644
  //   ODST_GAMERTAG     - desired gamertag (default: the signed-in local profile's name)
  //   ODST_LIVE_ACCOUNT - legacy account JSON to migrate (default live_account.json in the profile root)
 diff --git a/port/sdk/online/xlive_offline.cpp b/port/sdk/online/xlive_offline.cpp
-index 79af441..2e0e4dc 100644
+index 79af441..0fa753a 100644
 --- a/port/sdk/online/xlive_offline.cpp
 +++ b/port/sdk/online/xlive_offline.cpp
 @@ -44,6 +44,7 @@
@@ -7581,11 +7937,16 @@ index 79af441..2e0e4dc 100644
  #include "../xam/guide.h"
  #include "../xam/guide_ingame.h"
  #include "../xam/xam_profile.h"
-@@ -1804,6 +1805,7 @@ DWORD XUserWriteAchievements(DWORD dwNumAchievements, const XUSER_ACHIEVEMENT *p
+@@ -1804,6 +1805,12 @@ DWORD XUserWriteAchievements(DWORD dwNumAchievements, const XUSER_ACHIEVEMENT *p
          lock_leave(&g_lock);
          guide_toast_post_icon(GUIDE_TOAST_ACHIEVEMENT, toast.image_id, "Achievement Unlocked", toast.label,
                                toast.gamerscore, "");
-+        faber_bridge_on_achievement(toast_ids[i], toast.label, 0);
++        {
++            unsigned int toast_gs = 0;
++            for (const char *gp = toast.gamerscore; *gp >= '0' && *gp <= '9'; ++gp)
++                toast_gs = toast_gs * 10u + (unsigned int)(*gp - '0');
++            faber_bridge_on_achievement(toast_ids[i], toast.label, toast_gs);
++        }
      }
      return complete(pOverlapped, result);
  }
@@ -7614,10 +7975,18 @@ index 44972fd..651c72a 100644
      port_run_atexit();
      exit(code);
 diff --git a/port/sdk/runtime/port_config.c b/port/sdk/runtime/port_config.c
-index d428185..32f13d6 100644
+index d428185..ca95d16 100644
 --- a/port/sdk/runtime/port_config.c
 +++ b/port/sdk/runtime/port_config.c
-@@ -54,7 +54,7 @@ static const char *const k_draw_distances[] = { "1", "2", "4", 0 };
+@@ -46,6 +46,7 @@ enum { k_section_display, k_section_audio, k_section_network, k_section_paths, k
+        k_section_count };
+ 
+ static const char *const k_sections[k_section_count] = { "display", "audio", "network", "paths", "input", "bindings" };
++static const char *const k_max_players_choices[] = { "4", "8", "16", 0 };
+ static const char *const k_window_modes[] = { "windowed", "borderless", "fullscreen", 0 };
+ static const char *const k_aspect_ratios[] = { "auto", "16:9", "16:10", "21:9", 0 };
+ static const char *const k_vsync_modes[] = { "auto", "1", "0", 0 };
+@@ -54,7 +55,7 @@ static const char *const k_draw_distances[] = { "1", "2", "4", 0 };
  static const char *const k_anisotropies[] = { "0", "4", "8", "16", 0 };
  static const char *const k_antialiasings[] = { "off", "fxaa", "smaa", 0 };
  static const char *const k_shadow_resolutions[] = { "512", "1024", "2048", 0 };
@@ -7626,7 +7995,7 @@ index d428185..32f13d6 100644
  
  typedef struct {
      int section;
-@@ -106,7 +106,7 @@ static const config_setting k_settings[PORT_SETTING_COUNT] = {
+@@ -106,10 +107,12 @@ static const config_setting k_settings[PORT_SETTING_COUNT] = {
        "the first UDP port System Link uses" },
      { k_section_network, "lan_peer", "ODST_LAN_PEER", k_kind_text, 0, 0, 0, 0, "",
        "other PCs to reach directly when broadcasts do not (a VPN): ip[:port], comma-separated" },
@@ -7635,7 +8004,12 @@ index d428185..32f13d6 100644
        "a Live server (https://host or http://host:port); empty: Live is off" },
      { k_section_network, "coop_4p", "ODST_COOP_4P", k_kind_flag, 1, 0, 0, 0, "1",
        "4-player local and System Link campaign co-op: 1 on, 0 off" },
-@@ -141,7 +141,7 @@ static const config_setting k_settings[PORT_SETTING_COUNT] = {
++    { k_section_network, "max_players", "ODST_MAX_PLAYERS", k_kind_choice, 1, 0, 0, k_max_players_choices, "16",
++      "maximum co-op / Firefight players (4, 8, or 16; forced to 4 in Xbox 360 Pure mode)" },
+     { k_section_paths, "maps_dir", "ODST_DISC", k_kind_path, 0, 0, 0, 0, "",
+       "the game folder (with maps/ and bink/ in it), or its maps folder" },
+     { k_section_paths, "shaders_pack", "ODST_SHADER_PACK", k_kind_path, 0, 0, 0, 0, "",
+@@ -141,7 +144,7 @@ static const config_setting k_settings[PORT_SETTING_COUNT] = {
        "right mouse button, zoom on the middle one); a binding left out below takes this preset's" },
      { k_section_input, "controller_rumble", "ODST_CONTROLLER_RUMBLE", k_kind_flag, 1, 0, 0, 0, "1",
        "1: enable controller rumble; 0: disable controller rumble for all controllers" },
@@ -7644,8 +8018,89 @@ index d428185..32f13d6 100644
      { k_section_bindings, key, "", k_kind_binding, 1, 0, 0, 0, modern, "" },
      PORT_KBM_ACTIONS(CONFIG_BINDING_ROW)
  #undef CONFIG_BINDING_ROW
+@@ -159,7 +162,7 @@ static int exported(int setting)
+            setting != PORT_SETTING_DRAW_DISTANCE && setting != PORT_SETTING_ANISOTROPY &&
+            setting != PORT_SETTING_ANTIALIASING && setting != PORT_SETTING_SHADOW_RES &&
+            setting != PORT_SETTING_SPLITSCREEN_QUALITY &&
+-           setting != PORT_SETTING_SPLITSCREEN_SYMMETRIC_HUD && setting != PORT_SETTING_MIC_DEVICE && setting != PORT_SETTING_COOP_4P;
++           setting != PORT_SETTING_SPLITSCREEN_SYMMETRIC_HUD && setting != PORT_SETTING_MIC_DEVICE && setting != PORT_SETTING_COOP_4P && setting != PORT_SETTING_MAX_PLAYERS;
+ }
+ 
+ static const char k_file_comment[] =
+@@ -209,6 +212,7 @@ static struct {
+     int splitscreen_full_quality;
+     int splitscreen_symmetric_hud;
+     int coop_4p;
++    int max_players;
+     int raw_mouse;
+     int invert_mouse_y;
+     int crouch_hold;
+@@ -1284,6 +1288,8 @@ void port_config_init(void)
+         v = g_config.locked[PORT_SETTING_COOP_4P] ? g_config.launch[PORT_SETTING_COOP_4P] : g_config.value[PORT_SETTING_COOP_4P];
+         on = flag_of(v, length_of(v));
+         __atomic_store_n(&g_config_cache.coop_4p, on >= 0 ? on : 1, __ATOMIC_RELAXED);
++        v = g_config.locked[PORT_SETTING_MAX_PLAYERS] ? g_config.launch[PORT_SETTING_MAX_PLAYERS] : g_config.value[PORT_SETTING_MAX_PLAYERS];
++        __atomic_store_n(&g_config_cache.max_players, same(v, "4") ? 4 : same(v, "8") ? 8 : 16, __ATOMIC_RELAXED);
+         v = g_config.locked[PORT_SETTING_RAW_MOUSE] ? g_config.launch[PORT_SETTING_RAW_MOUSE] : g_config.value[PORT_SETTING_RAW_MOUSE];
+         on = flag_of(v, length_of(v));
+         __atomic_store_n(&g_config_cache.raw_mouse, on >= 0 ? on : 1, __ATOMIC_RELAXED);
+@@ -1437,6 +1443,9 @@ int port_config_set(int setting, const char *value)
+                 on = flag_of(v, length_of(v));
+                 __atomic_store_n(&g_config_cache.coop_4p, on >= 0 ? on : 1, __ATOMIC_RELAXED);
+                 break;
++            case PORT_SETTING_MAX_PLAYERS:
++                __atomic_store_n(&g_config_cache.max_players, same(v, "4") ? 4 : same(v, "8") ? 8 : 16, __ATOMIC_RELAXED);
++                break;
+             case PORT_SETTING_RAW_MOUSE:
+                 on = flag_of(v, length_of(v));
+                 __atomic_store_n(&g_config_cache.raw_mouse, on >= 0 ? on : 1, __ATOMIC_RELAXED);
+@@ -1640,6 +1649,24 @@ PORT_MS_ABI int port_config_coop_4p(void)
+     return flag_now(PORT_SETTING_COOP_4P, 1);
+ }
+ 
++PORT_MS_ABI int port_odst_effective_max_players(void)
++{
++    const char *pure = port_config_host_getenv("ODST_XBOX360_PURE");
++    if (pure && pure[0] == '1')
++        return 4;
++    if (__builtin_expect(__atomic_load_n(&g_config.initialized, __ATOMIC_ACQUIRE), 1)) {
++        int v = __atomic_load_n(&g_config_cache.max_players, __ATOMIC_RELAXED);
++        return (v == 4 || v == 8 || v == 16) ? v : 16;
++    }
++    const char *env = port_config_host_getenv("ODST_MAX_PLAYERS");
++    if (env && env[0]) {
++        if (same(env, "4")) return 4;
++        if (same(env, "8")) return 8;
++        if (same(env, "16")) return 16;
++    }
++    return 16;
++}
++
+ PORT_MS_ABI int port_config_visual_deterministic(void)
+ {
+     static int cached = -1;
+diff --git a/port/sdk/runtime/port_config.h b/port/sdk/runtime/port_config.h
+index 492f221..cc6ba0e 100644
+--- a/port/sdk/runtime/port_config.h
++++ b/port/sdk/runtime/port_config.h
+@@ -59,6 +59,7 @@ enum port_setting {
+     PORT_SETTING_LAN_PEER,      // [network] lan_peer       ODST_LAN_PEER       ip[:port],...
+     PORT_SETTING_LIVE_SERVER,   // [network] live_server    ODST_LIVE_SERVER    http://host:port
+     PORT_SETTING_COOP_4P,       // [network] coop_4p        ODST_COOP_4P        1 | 0                            (live)
++    PORT_SETTING_MAX_PLAYERS,   // [network] max_players    ODST_MAX_PLAYERS    4 | 8 | 16                       (live)
+     PORT_SETTING_MAPS_DIR,      // [paths]   maps_dir       ODST_DISC           the maps' folder, or the game folder
+     PORT_SETTING_SHADERS_PACK,  // [paths]   shaders_pack   ODST_SHADER_PACK    the shader pack file
+     PORT_SETTING_USERDATA_DIR,  // [paths]   userdata_dir   ODST_DATA           title data, including saves and caches
+@@ -140,6 +141,7 @@ PORT_MS_ABI unsigned int port_config_shadow_resolution(void); // 512 original, 1
+ PORT_MS_ABI int port_config_splitscreen_full_quality(void); // 0 original console reductions, 1 full quality
+ PORT_MS_ABI int port_config_splitscreen_symmetric_hud(void); // 0 retail TV overscan, 1 symmetric per viewport
+ PORT_MS_ABI int port_config_coop_4p(void);     // 1 on, 0 off
++PORT_MS_ABI int port_odst_effective_max_players(void); // 4 in Xbox 360 Pure mode, else 4/8/16
+ PORT_MS_ABI int port_config_visual_deterministic(void); // ODST_VISUAL_DETERMINISTIC=1: freeze wall-clock HUD/radar/particle RNG for visual tests
+ PORT_MS_ABI int port_config_fast_sim(void);             // ODST_FAST_SIM=1: headless 10x accelerated simulation test mode
+ // [audio] microphone: "off", "default", or a host capture device ID (live). Returns its length.
 diff --git a/port/sdk/runtime/start_menu_settings.c b/port/sdk/runtime/start_menu_settings.c
-index 7c93b98..08c69b0 100644
+index 7c93b98..3a981b4 100644
 --- a/port/sdk/runtime/start_menu_settings.c
 +++ b/port/sdk/runtime/start_menu_settings.c
 @@ -14,6 +14,65 @@ static xhv_voice_device g_mic_devices[XHV_VOICE_MAX_DEVICES];
@@ -7699,12 +8154,12 @@ index 7c93b98..08c69b0 100644
 +
 +static char g_fb_copy_status[96] = "";
 +static char g_fb_join_status[96] = "";
-+static struct fb_ach_entry_sm g_ach_rows[32];
++static struct fb_ach_entry_sm g_ach_rows[64];
 +static int g_ach_count = 0, g_ach_unl = 0, g_ach_gs = 0, g_ach_max_gs = 0;
 +
 +static void refresh_ach_cache(void)
 +{
-+    g_ach_count = faber_bridge_get_achievements(g_ach_rows, 32, &g_ach_unl, &g_ach_gs, &g_ach_max_gs);
++    g_ach_count = faber_bridge_get_achievements(g_ach_rows, 64, &g_ach_unl, &g_ach_gs, &g_ach_max_gs);
 +}
 +
 +static int is_faber_setting(int s)
@@ -7714,7 +8169,15 @@ index 7c93b98..08c69b0 100644
  static port_shader_pack_info_fn g_shader_pack_info;
  static port_shader_pack_toggle_fn g_shader_pack_toggle;
  
-@@ -73,8 +132,8 @@ static const port_setting_descriptor k_audio_network_rows[] = {
+@@ -67,14 +126,16 @@ static const port_setting_descriptor k_audio_network_rows[] = {
+       { "off", "default" }, { "Off", "System Default" } },
+     { PORT_SETTING_LAN, "System Link (LAN)", "System Link games with other PCs on this network.",
+       { "1", "0" }, { "On", "Off" } },
++    { PORT_SETTING_MAX_PLAYERS, "Max Co-op / Firefight Players", "Maximum lobby size for Campaign co-op and Firefight (4, 8, or 16).",
++      { "4", "8", "16" }, { "4 Players", "8 Players", "16 Players" } },
+ };
+ 
+ // The Mouse & Keyboard page's settings ([input]): what the mouse does, the crouch key's mode and the preset the
  // bindings start from. The mouse decimal rows have no list: they step by tenths (decimal_setting_step).
  static const port_setting_descriptor k_kbm_rows[] = {
      { PORT_SETTING_KBM_PRESET, "Preset",
@@ -7725,7 +8188,7 @@ index 7c93b98..08c69b0 100644
      { PORT_SETTING_MOUSE_SENSITIVITY, "Mouse Sensitivity",
        "How far the view turns for the mouse's motion: 0.1 to 10.0 (raw mouse: 1.0 is 0.022 degrees a count).",
        { 0 }, { 0 } },
-@@ -97,6 +156,25 @@ static const port_setting_descriptor k_kbm_rows[] = {
+@@ -97,6 +158,25 @@ static const port_setting_descriptor k_kbm_rows[] = {
        "Hold: crouch while the key is down. Toggle: a press crouches and the next stands (so does a jump).",
        { "1", "0" }, { "Hold", "Toggle" } },
  };
@@ -7751,7 +8214,7 @@ index 7c93b98..08c69b0 100644
  #define ROW_COUNT(rows) (int)(sizeof(rows) / sizeof((rows)[0]))
  static const port_settings_category k_categories[] = {
      { "Display", "Window mode, output resolution and frame pacing.", k_display_rows, ROW_COUNT(k_display_rows), 0 },
-@@ -104,6 +182,8 @@ static const port_settings_category k_categories[] = {
+@@ -104,6 +184,8 @@ static const port_settings_category k_categories[] = {
      { "Gameplay / HUD", "Player options and split-screen HUD margins.", k_gameplay_rows, ROW_COUNT(k_gameplay_rows), 0 },
      { "Audio & Network", "Voice chat and multiplayer connectivity.", k_audio_network_rows, ROW_COUNT(k_audio_network_rows), 0 },
      { "Mouse & Keyboard", "Mouse look, crouch behavior and key bindings.", k_kbm_rows, ROW_COUNT(k_kbm_rows), 1 },
@@ -7760,7 +8223,7 @@ index 7c93b98..08c69b0 100644
  };
  
  static void refresh_resolutions(void)
-@@ -310,6 +390,48 @@ static int decimal_setting_step(int setting, int step)
+@@ -310,6 +392,48 @@ static int decimal_setting_step(int setting, int step)
  static int setting_step(const port_setting_descriptor *row, int step)
  {
      const int setting = row->setting;
@@ -7809,7 +8272,7 @@ index 7c93b98..08c69b0 100644
      if (setting == PORT_SETTING_SHADER_PACK)
          return g_shader_pack_toggle ? g_shader_pack_toggle() : 0;
      if (port_config_locked(setting))
-@@ -361,6 +483,53 @@ static void setting_item(const port_setting_descriptor *row, port_settings_row *
+@@ -361,6 +485,53 @@ static void setting_item(const port_setting_descriptor *row, port_settings_row *
      item->id = PORT_ROW_SETTING;
      item->arg = (unsigned long)row->setting;
      copy(item->text, sizeof(item->text), row->label);
@@ -7863,7 +8326,7 @@ index 7c93b98..08c69b0 100644
      if (row->setting == PORT_SETTING_SHADER_PACK) {
          unsigned int slot = 0;
          int alt_ready = 0, primary_performance = 0;
-@@ -420,17 +589,34 @@ PORT_MS_ABI int port_settings_is_pane(int name)
+@@ -420,17 +591,34 @@ PORT_MS_ABI int port_settings_is_pane(int name)
      return name >= PORT_SETTINGS_PANE_ID && name < PORT_SETTINGS_PANE_ID + ROW_COUNT(k_categories);
  }
  
@@ -7898,7 +8361,7 @@ index 7c93b98..08c69b0 100644
      for (int i = 0; i < c->row_count; ++i)
          if (c->rows[i].setting == PORT_SETTING_MIC_DEVICE)
              g_mic_device_count = xhv_voice_devices(g_mic_devices, XHV_VOICE_MAX_DEVICES);
-@@ -439,6 +625,32 @@ PORT_MS_ABI void port_settings_prepare(int category)
+@@ -439,6 +627,32 @@ PORT_MS_ABI void port_settings_prepare(int category)
  PORT_MS_ABI int port_settings_read(int category, int index, int focused, int slot, int capturing, port_settings_row *row)
  {
      if (category == 0) prepare_resolutions();
@@ -7931,7 +8394,7 @@ index 7c93b98..08c69b0 100644
      if (index < 0 || index >= port_settings_row_count(category))
          return 0;
      __builtin_memset(row, 0, sizeof(*row));
-@@ -485,6 +697,11 @@ PORT_MS_ABI int port_settings_read(int category, int index, int focused, int slo
+@@ -485,6 +699,11 @@ PORT_MS_ABI int port_settings_read(int category, int index, int focused, int slo
  
  PORT_MS_ABI int port_settings_change(int category, int index, int step)
  {
@@ -7943,7 +8406,7 @@ index 7c93b98..08c69b0 100644
      port_settings_row row;
      if (!port_settings_read(category, index, 0, 0, 0, &row) || !row.enabled)
          return 0;
-@@ -494,7 +711,7 @@ PORT_MS_ABI int port_settings_change(int category, int index, int step)
+@@ -494,7 +713,7 @@ PORT_MS_ABI int port_settings_change(int category, int index, int step)
          changed = setting_step(&k_categories[category].rows[index], step);
          if (changed && row.arg == PORT_SETTING_MIC_DEVICE)
              xhv_voice_refresh();
@@ -7952,7 +8415,7 @@ index 7c93b98..08c69b0 100644
              save = 0;
      } else if (row.id == PORT_ROW_RESET) {
          changed = port_config_apply_kbm_preset(port_config_kbm_preset());
-@@ -516,7 +733,7 @@ PORT_MS_ABI void port_settings_reset_defaults(void)
+@@ -516,7 +735,7 @@ PORT_MS_ABI void port_settings_reset_defaults(void)
          if (k_categories[c].has_bindings) continue;
          for (int i = 0; i < k_categories[c].row_count; ++i) {
              const int setting = k_categories[c].rows[i].setting;
@@ -8354,14 +8817,122 @@ index afc46ea..58c4195 100644
      unsigned long n = 0;
      for (; name != 0 && *name != 0 && n < PORT_PROFILE_GAMERTAG_MAX; name++) {
          const char c = *name;
+diff --git a/port/sdk/xam/xam.c b/port/sdk/xam/xam.c
+index 9f6de59..a19d31f 100644
+--- a/port/sdk/xam/xam.c
++++ b/port/sdk/xam/xam.c
+@@ -7,6 +7,7 @@
+ #include "../runtime/port_cpu.h"
+ #include "../input/port_input.h"
+ #include "../online/live.h"
++#include "../online/faber_online_bridge.h"
+ #include "../runtime/port_config.h"
+ #include "../runtime/port_window.h"
+ #include "guide.h"
+@@ -723,11 +724,14 @@ port_dword XamInputGetState(port_dword user_index, port_dword flags, void *state
+     else if (guide_pressed)
+         guide_button(user_index);
+     gamepad.buttons &= (unsigned short)~PORT_XINPUT_GUIDE;
++    const int picker_open = !guide_showing() && faber_map_picker_is_active();
++    if (picker_open && user_index == 0)
++        faber_map_picker_gamepad(gamepad.buttons, gamepad.thumb_lx, gamepad.thumb_ly);
+     const int dialog = __atomic_load_n(&g_ui, __ATOMIC_ACQUIRE) != k_ui_none;
+-    if (user_index == 0 && (dialog || !focused))
++    if (user_index == 0 && (dialog || picker_open || !focused))
+         port_input_keyboard_suppress(); // the keyboard's game actions too (port_input.h)
+-    if (dialog) {
+-        __builtin_memset(&gamepad, 0, sizeof(gamepad)); // a guide dialog has the input
++    if (dialog || picker_open) {
++        __builtin_memset(&gamepad, 0, sizeof(gamepad)); // a guide dialog or map picker has the input
+     } else {
+         // held since a dialog closed: not the title's yet; what has been let go is its own again
+         const unsigned long suppressed = __atomic_and_fetch(&g_suppressed[user_index], held, __ATOMIC_ACQ_REL);
+diff --git a/src/blamlibxbox/cache_files.cpp b/src/blamlibxbox/cache_files.cpp
+index 113f67f..36349c9 100644
+--- a/src/blamlibxbox/cache_files.cpp
++++ b/src/blamlibxbox/cache_files.cpp
+@@ -605,7 +605,14 @@ bool cache_file_header_verify(const s_cache_file_header *game_state_header, cons
+     unsigned long tag_memory_end;
+ 
+     GetSystemTimeAsFileTime(file_time);
+-    if (game_state_header->version != k_cache_file_version)
++    /* port: safely guard raw/swapped MCC v13 ('daeh') maps from being misread as Xbox 360 v11 */
++    if (game_state_header->header_signature != k_cache_file_header_signature &&
++        (memcmp(game_state_header, "daeh", 4) == 0 ||
++         game_state_header->header_signature == 0x64616568u) &&
++        (game_state_header->version == 13 ||
++         __builtin_bswap32((unsigned int)game_state_header->version) == 13u))
++        message.print("MCC v13 .map detected (schema transcoder required for direct v13-only boot)");
++    else if (game_state_header->version != k_cache_file_version)
+         message.print("is an old version (%d, should be %d)", game_state_header->version, k_cache_file_version);
+     else if (game_state_header->header_signature != k_cache_file_header_signature)
+         message.print("does not have a valid header signature (is %08x, should be %08x)", game_state_header->header_signature, k_cache_file_header_signature);
 diff --git a/src/blamlibxbox/game.cpp b/src/blamlibxbox/game.cpp
-index 4d48c2a..f26569f 100644
+index 4d48c2a..5547729 100644
 --- a/src/blamlibxbox/game.cpp
 +++ b/src/blamlibxbox/game.cpp
-@@ -2387,6 +2387,49 @@ static void game_update_campaign_personal_bests(const s_campaign_metagame_report
+@@ -1147,7 +1147,7 @@ bool game_options_verify(const game_options *options, char *error_string, long e
+         case 1:
+             if (valid && (options->campaign_difficulty < 0 || options->campaign_difficulty >= 4))
+                 valid = false;
+-            if (valid && (player_count < 1 || player_count > 4))
++            if (valid && (player_count < 1 || player_count > k_odst_maximum_players))
+                 valid = false;
+             if (valid && !options->local_machine_exists)
+                 valid = false;
+@@ -2387,6 +2387,150 @@ static void game_update_campaign_personal_bests(const s_campaign_metagame_report
  #endif
  }
  
++static const char *const k_odst_medal_names[k_campaign_metagame_medal_count] = {
++    "Grenade Stick", "Headshot", "Beat Down", "Assassin", "Splatter",
++    0, "Needler Combine", "EMP Kill",
++    "Double Kill", "Triple Kill", "Overkill", "Killtacular", "Killtrocity",
++    "Killimanjaro", "Killtastrophe", "Killpocalypse", "Killionaire",
++    "Killing Spree", "Killing Frenzy", "Running Riot", "Rampage", "Untouchable", "Invincible",
++    "Splatter Spree", "Vehicular Manslaughter",
++    "Sniper Spree", "Sharpshooter",
++    "Shotgun Spree", "Open Season",
++    "Sticky Spree", "Sticktacular",
++    "Laser Spree", "Unstoppable",
++    "Hammer Spree", "Skullamanjaro",
++    "Hero", "Incineration", "Laser Kill", "Kill From the Grave",
++    "Hijacker", "Skyjacker", "VISR Kill", "Wheelman"
++};
++
++static const char *faber_odst_map_name(long map_id, short insertion_point, bool is_firefight)
++{
++    if (is_firefight)
++    {
++        switch (map_id)
++        {
++        case 5000: return (insertion_point == 8) ? "Rally Point (Night)" : "Crater (Night)";
++        case 6100: return "Crater";
++        case 6110: return "Lost Platoon";
++        case 6120: return "Rally Point";
++        case 6130: return (insertion_point == 5) ? "Alpha Site" : "Security Zone";
++        case 6140: return "Windward";
++        case 5200: return "Chasm Ten";
++        case 5300: return "Last Exit";
++        default: return 0;
++        }
++    }
++    switch (map_id)
++    {
++    case 4100:
++    case 5000: return "Mombasa Streets";
++    case 6100: return "Tayari Plaza";
++    case 6110: return "Uplift Reserve";
++    case 6120: return "Kizingo Boulevard";
++    case 6130: return "ONI Alpha Site";
++    case 6140: return "NMPD HQ";
++    case 6150: return "Kikowani Station";
++    case 5200: return "Data Hive";
++    case 5300: return "Coastal Highway";
++    default: return 0;
++    }
++}
++
 +extern "C" void faber_bridge_submit_match_json(const char *match_id, const char *json_body, const char *toast_text);
 +
 +static void faber_odst_submit_report(const s_campaign_metagame_report *report, bool is_firefight)
@@ -8373,32 +8944,84 @@ index 4d48c2a..f26569f 100644
 +    if (uid == 0 || uid == s_last_uid)
 +        return;
 +    s_last_uid = uid;
-+    long total_kills = 0, total_medals = 0, score = (long)report->final_score;
++    long total_kills = 0, score = (long)report->final_score;
++    long medal_totals[k_campaign_metagame_medal_count] = {0};
 +    for (int p = 0; p < 4; p++)
 +    {
 +        if (report->players[p].valid)
 +        {
 +            total_kills += report->players[p].total_kills;
 +            for (int m = 0; m < k_campaign_metagame_medal_count; m++)
-+                total_medals += report->players[p].medal_counts[m];
++                medal_totals[m] += report->players[p].medal_counts[m];
 +            if (p == 0 && score == 0)
 +                score = report->players[p].score;
 +        }
 +    }
++    char medals_json[2048];
++    int mpos = 0, mfirst = 1;
++    medals_json[mpos++] = '{';
++    for (int m = 0; m < k_campaign_metagame_medal_count; m++)
++    {
++        if (medal_totals[m] > 0 && k_odst_medal_names[m])
++        {
++            int w = _snprintf(medals_json + mpos, sizeof(medals_json) - (size_t)mpos,
++                              "%s\"%s\":%ld", mfirst ? "" : ",", k_odst_medal_names[m],
++                              medal_totals[m]);
++            if (w <= 0 || mpos + w >= (int)sizeof(medals_json) - 2)
++                break;
++            mpos += w;
++            mfirst = 0;
++        }
++    }
++    medals_json[mpos++] = '}';
++    medals_json[mpos] = 0;
++
++    char map_buf[64];
++    map_buf[0] = 0;
++    if (is_firefight)
++    {
++        levels_insertion_datum ins;
++        if (levels_try_and_get_insertion(report->map_id, &ins) &&
++            report->insertion_point >= 0 &&
++            report->insertion_point < k_levels_maximum_insertion_points &&
++            ins.names[report->insertion_point][0])
++        {
++            int wi = 0;
++            while (wi < 31 && wi + 1 < (int)sizeof(map_buf) && ins.names[report->insertion_point][wi])
++            {
++                unsigned short ch = (unsigned short)ins.names[report->insertion_point][wi];
++                if (ch == '"' || ch == '\\') ch = '_';
++                map_buf[wi] = (ch >= 32 && ch < 127) ? (char)ch : ' ';
++                wi++;
++            }
++            map_buf[wi] = 0;
++        }
++    }
++    if (!map_buf[0])
++    {
++        const char *mapped_name = faber_odst_map_name(report->map_id, report->insertion_point, is_firefight);
++        if (mapped_name)
++            _snprintf(map_buf, sizeof(map_buf), "%s", mapped_name);
++        else
++            _snprintf(map_buf, sizeof(map_buf), "map_%ld", report->map_id);
++    }
++
 +    const bool coop = game_campaign_has_multiple_players() || report->player_count > 1;
 +    unsigned long skulls = report->primary_skulls | (report->secondary_skulls << 16);
 +    long dur_sec = report->elapsed_ticks > 0 ? report->elapsed_ticks / 30 : 0;
-+    char match_id[64], body[1024];
++    char match_id[64], body[3584];
 +    _snprintf(match_id, sizeof(match_id), "odst_%s_%016llx", is_firefight ? "ff" : "camp", (unsigned long long)uid);
 +    int n = _snprintf(body, sizeof(body),
-+        "{\"game\":\"faberodst\",\"game_id\":4,\"match_id\":\"%s\",\"mode\":\"%s\","
-+        "\"map_id\":%ld,\"difficulty\":%d,\"coop\":%s,\"won\":%s,"
-+        "\"score\":%ld,\"kills\":%ld,\"medals\":%ld,\"duration_sec\":%ld,"
-+        "\"waves\":%ld,\"rounds\":%ld,\"sets\":%ld,\"skulls\":%lu}",
++        "{\"game_id\":\"faberodst\",\"match_id\":\"%s\",\"mode\":\"%s\","
++        "\"map_name\":\"%s\",\"map_id\":%ld,\"gametype\":\"%s\",\"difficulty\":\"%d\","
++        "\"coop\":%s,\"won\":%s,"
++        "\"score\":%ld,\"kills\":%ld,\"medals\":%s,\"duration_sec\":%ld,"
++        "\"waves_completed\":%ld,\"rounds_completed\":%ld,\"sets_completed\":%ld,\"skulls_mask\":%lu}",
 +        match_id, is_firefight ? "firefight" : "campaign",
-+        report->map_id, (int)report->difficulty,
++        map_buf, report->map_id, is_firefight ? "firefight" : "campaign",
++        (int)report->difficulty,
 +        coop ? "true" : "false", is_firefight ? "false" : "true",
-+        score, total_kills, total_medals, dur_sec,
++        score, total_kills, medals_json, dur_sec,
 +        report->waves_started, report->rounds_started, report->sets_started, skulls);
 +    if (n > 0 && n < (int)sizeof(body))
 +        faber_bridge_submit_match_json(match_id, body,
@@ -8408,22 +9031,73 @@ index 4d48c2a..f26569f 100644
  // ODST 0x8232e1b0. The port's queued restart already submits the LSP result
  // after this preamble. Other departures submit it here.
  static void game_record_firefight_result(bool submit)
-@@ -2398,6 +2441,7 @@ static void game_record_firefight_result(bool submit)
-     if (!report || game_is_cooperative())
+@@ -2395,7 +2539,10 @@ static void game_record_firefight_result(bool submit)
+         !game_globals->options.survival_mode_enabled || !campaign_metagame_is_enabled())
+         return;
+     const s_campaign_metagame_report *report = campaign_metagame_capture_results(false);
+-    if (!report || game_is_cooperative())
++    if (!report)
++        return;
++    faber_odst_submit_report(report, true);
++    if (game_is_cooperative())
          return;
      game_update_campaign_personal_bests(*report);
-+    faber_odst_submit_report(report, true);
      if (submit)
-         game_lsp_submit_campaign_result(&game_globals->options, game_won_metagame_globals_get(), game_won_slot_globals_get());
- }
-@@ -2418,6 +2462,7 @@ static __forceinline void game_won_record_campaign_result(void)
+@@ -2414,6 +2561,8 @@ static __forceinline void game_won_record_campaign_result(void)
+     const bool scoring_enabled = campaign_metagame_is_enabled();
+     if (scoring_enabled)
+         campaign_metagame_handle_game_won();
++    if (report)
++        faber_odst_submit_report(report, false);
+     if (!game_is_cooperative())
      {
          if (report && scoring_enabled)
-             game_update_campaign_personal_bests(*report);
-+        faber_odst_submit_report(report, false);
-         game_lsp_submit_campaign_result(&game_globals->options, game_won_metagame_globals_get(), game_won_slot_globals_get());
-     }
+diff --git a/src/blamlibxbox/levels.cpp b/src/blamlibxbox/levels.cpp
+index 24c8bd1..53ef848 100644
+--- a/src/blamlibxbox/levels.cpp
++++ b/src/blamlibxbox/levels.cpp
+@@ -737,3 +737,41 @@ extern "C" void levels_add_map(const s_levels_map_source *source, bool byte_swap
+ 
+     levels_critical_section_leave(22);
  }
++
++/* port: resolve an installed v11 map id/campaign id by basename for the MCC/Workshop picker */
++extern "C" int faber_levels_find_map_id_by_basename(int mode, const char *basename, long *out_campaign_id, long *out_map_id)
++{
++    if (!g_level_globals.enabled || !basename || !basename[0])
++        return 0;
++    if (out_campaign_id) *out_campaign_id = -1;
++    if (out_map_id) *out_map_id = -1;
++    int found = 0;
++    internal_critical_section_enter(22);
++    c_data_iterator<levels_map_datum> iterator;
++    iterator.begin(mode == 1 ? g_level_globals.multiplayer_levels : g_level_globals.map_levels);
++    while (iterator.next())
++    {
++        levels_map_datum *map = iterator.get_datum();
++        const char *base = map->name;
++        for (const char *p = map->name; *p; p++)
++            if (*p == '\\' || *p == '/') base = p + 1;
++        const char *a = base, *b = basename;
++        while (*a && *b && *a != '.')
++        {
++            int ca = (unsigned char)*a++;
++            int cb = (unsigned char)*b++;
++            if (ca >= 'A' && ca <= 'Z') ca += 32;
++            if (cb >= 'A' && cb <= 'Z') cb += 32;
++            if (ca != cb) { a = 0; break; }
++        }
++        if (a && (*a == '\0' || *a == '.') && *b == '\0')
++        {
++            if (out_map_id) *out_map_id = map->unique_id;
++            if (out_campaign_id) *out_campaign_id = (mode == 1) ? -1 : 1;
++            found = 1;
++            break;
++        }
++    }
++    levels_critical_section_leave(22);
++    return found;
++}
 diff --git a/src/blamlibxbox/multiplayer_game_hopper.cpp b/src/blamlibxbox/multiplayer_game_hopper.cpp
 index 5d118b5..0df4143 100644
 --- a/src/blamlibxbox/multiplayer_game_hopper.cpp
@@ -8437,6 +9111,36 @@ index 5d118b5..0df4143 100644
      {
          const s_hopper_update_globals &globals = hopper_update_globals();
          if (globals.configuration_valid &&
+diff --git a/src/blamlibxbox/players.cpp b/src/blamlibxbox/players.cpp
+index 1ac18c4..ad4c649 100644
+--- a/src/blamlibxbox/players.cpp
++++ b/src/blamlibxbox/players.cpp
+@@ -1154,6 +1154,15 @@ bool player_find_best_spawn_location(long player_index, real_point3d *location,
+                 (s_scenario_player_starting_location *)((char *)global_scenario->player_starting_locations.address +
+                     starting_location_index * sizeof(s_scenario_player_starting_location));
+             *location = starting_location->position;
++            /* port: for players beyond authored starting points (5..16), offset on a 0.8 WU ring */
++            if (valid_count > 0 && player_rank >= valid_count) {
++                const long ring_slot = player_rank - valid_count;
++                const float radius = 0.8f * (float)(1 + (ring_slot / 8));
++                static const float k_cos8[8] = { 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f, 0.0f, 0.70710678f };
++                static const float k_sin8[8] = { 0.0f, 0.70710678f, 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f };
++                location->x += k_cos8[ring_slot & 7] * radius;
++                location->y += k_sin8[ring_slot & 7] * radius;
++            }
+             *facing = starting_location->facing;
+             *pitch = starting_location->pitch;
+             result = true;
+@@ -7519,7 +7528,8 @@ bool player_spawn(long player_index, const real_point3d *position, const float *
+                 // ODST 0x820b6c20..0x820b6c90: 0..3 campaign initial, 4..7 survival initial,
+                 // 8..11 campaign respawn, 12..15 survival respawn; out-of-range falls back to 0.
+                 long slot = (signed char)player->campaign_player_slot;
+-                long profile_index = (slot != -1 ? slot : 0)
++                long safe_slot = (slot >= 0) ? (slot % 4) : 0; /* port: wrap slots 4..15 onto authored profiles */
++                long profile_index = safe_slot
+                     + (game_globals->options.survival_mode_enabled ? 4 : 0)
+                     + (initial_spawn_flag ? 8 : 0);
+                 bool armed = false;
 diff --git a/src/graphicslibxbox/render_method_submit.cpp b/src/graphicslibxbox/render_method_submit.cpp
 index 66cc26d..055e776 100644
 --- a/src/graphicslibxbox/render_method_submit.cpp
@@ -9356,10 +10060,20 @@ index d87cbdf..0df53ca 100644
      }
      return c_gui_screen_widget::handle_controller_input_message(message);
 diff --git a/src/interfacelibxbox/gui_pregame_setup_manager.cpp b/src/interfacelibxbox/gui_pregame_setup_manager.cpp
-index ae6f6fd..fd6e050 100644
+index ae6f6fd..581444f 100644
 --- a/src/interfacelibxbox/gui_pregame_setup_manager.cpp
 +++ b/src/interfacelibxbox/gui_pregame_setup_manager.cpp
-@@ -491,13 +491,19 @@ static __forceinline bool gui_pregame_setup_manager_is_everyone_online_enabled()
+@@ -58,6 +58,9 @@
+ #include "interface/user_interface_controller.h"
+ #include "interface/controller_inline.h"
+ #include "multithreading/synchronized_value.h"
++#if defined(HALO3_64BIT)
++extern "C" int faber_bridge_is_xbox360_pure(void);
++#endif
+ #include "memory/data_types.h"
+ #include "interface/user_interface_sound_effect_types.h"
+ #include "interface/c_gui_screen_widget.h"
+@@ -491,13 +494,19 @@ static __forceinline bool gui_pregame_setup_manager_is_everyone_online_enabled()
      return result;
  }
  
@@ -9380,7 +10094,17 @@ index ae6f6fd..fd6e050 100644
      } else {
          e_network_session_class session_class = network_squad_session_get_session_class();
          if (session_class == _network_session_class_xbox_live) mode = saved_film_play();
-@@ -1190,8 +1196,10 @@ bool gui_pregame_setup_manager_initialize_squad_for_mode(long game_mode)
+@@ -909,6 +918,9 @@ extern "C" void gui_pregame_setup_manager_apply_pending_setup(c_gui_pregame_setu
+                 campaign_settings.campaign_id = k_campaign_intro_campaign_id;
+                 campaign_settings.map_id = k_campaign_intro_map_id;
+                 campaign_settings.difficulty = _campaign_difficulty_level_normal;
++#if defined(HALO3_64BIT)
++                campaign_settings.metagame_scoring = faber_bridge_is_xbox360_pure() ? 0 : 1;
++#endif
+                 memcpy(&request_setup, &campaign_settings, sizeof(campaign_settings));
+                 global_preferences_set_mode_setup(&request_mode);
+             }
+@@ -1190,8 +1202,10 @@ bool gui_pregame_setup_manager_initialize_squad_for_mode(long game_mode)
      bool is_new_session = false;
      if (!user_interface_squad_exists())
      {
@@ -9393,7 +10117,7 @@ index ae6f6fd..fd6e050 100644
          is_new_session = true;
      }
      if (success)
-@@ -1541,6 +1549,13 @@ void c_gui_pregame_setup_manager::set_selected_item(
+@@ -1541,6 +1555,13 @@ void c_gui_pregame_setup_manager::set_selected_item(
          switch (((const c_gui_network_mode_selected_item *)selected_item)->m_choice)
          {
          case _network_mode_choice_xbox_live_advertise_anyone:
@@ -9407,7 +10131,7 @@ index ae6f6fd..fd6e050 100644
              if (gui_pregame_setup_manager_any_online_user() && !online_local_xuid_is_online_enabled())
              {
                  g_gui_error_manager.post_error(0x20067, controller_index, false);
-@@ -1551,6 +1566,13 @@ void c_gui_pregame_setup_manager::set_selected_item(
+@@ -1551,6 +1572,13 @@ void c_gui_pregame_setup_manager::set_selected_item(
              parent_screen_index = -1;
              break;
          case _network_mode_choice_xbox_live_advertise_friends:
@@ -9421,7 +10145,7 @@ index ae6f6fd..fd6e050 100644
              if (gui_pregame_setup_manager_any_online_user() && !online_local_xuid_is_online_enabled())
              {
                  g_gui_error_manager.post_error(0x20067, controller_index, false);
-@@ -1561,6 +1583,17 @@ void c_gui_pregame_setup_manager::set_selected_item(
+@@ -1561,6 +1589,17 @@ void c_gui_pregame_setup_manager::set_selected_item(
              parent_screen_index = -1;
              break;
          case _network_mode_choice_xbox_live_advertise_invite_only:
@@ -9891,22 +10615,52 @@ index bd26312..a890f4a 100644
                  break;
              case _main_menu_string_multiplayer:
                  game_mode = _gui_game_mode_multiplayer;
+diff --git a/src/interfacelibxbox/gui_screen_maximum_party_size.cpp b/src/interfacelibxbox/gui_screen_maximum_party_size.cpp
+index b432253..9a9ddf1 100644
+--- a/src/interfacelibxbox/gui_screen_maximum_party_size.cpp
++++ b/src/interfacelibxbox/gui_screen_maximum_party_size.cpp
+@@ -51,11 +51,12 @@ void c_gui_screen_maximum_party_size::initialize()
+     add_game_tag_parser(parser);
+ }
+ 
++extern "C" int port_odst_effective_max_players(void);
+ static __forceinline bool c_gui_screen_maximum_party_size_size_is_available(long party_size)
+ {
+     if (party_size == -1)
+         return true;
+-    return party_size >= user_interface_networking_get_current_party_size() && party_size <= k_network_session_maximum_players;
++    return party_size >= user_interface_networking_get_current_party_size() && party_size <= port_odst_effective_max_players();
+ }
+ 
+ // @address 0x4d2de0 ?update_availability@c_gui_screen_maximum_party_size@@QAAXXZ
+@@ -132,7 +133,7 @@ bool c_gui_screen_maximum_party_size::handle_controller_input_message(const c_co
+                     } else {
+                         user_interface_networking_set_closed(0);
+                         long value = party_size;
+-                        if (value > 0 && value <= k_network_session_maximum_players)
++                        if (value > 0 && value <= port_odst_effective_max_players())
+                             network_squad_session_set_maximum_player_count(value);
+                     }
+                     transition_out_with_transition_type(0, _screen_transition_normal);
 diff --git a/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp b/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp
-index 09634de..0e18894 100644
+index 09634de..c190f14 100644
 --- a/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp
 +++ b/src/interfacelibxbox/gui_screen_pregame_lobby_campaign.cpp
-@@ -300,6 +300,10 @@ static bool lobby_open_settings(c_gui_screen_widget *screen, const c_controller_
+@@ -300,6 +300,13 @@ static bool lobby_open_settings(c_gui_screen_widget *screen, const c_controller_
      return true;
  }
  
 +extern "C" int faber_bridge_is_xbox360_pure(void);
++extern "C" int faber_levels_find_map_id_by_basename(int mode, const char *basename, long *out_campaign_id, long *out_map_id);
++extern "C" unsigned char network_squad_session_set_campaign_insertion_point(short value);
++extern "C" void faber_map_picker_set_select_cb(int (*cb)(int mode, const char *basename, const void *ctx));
 +extern "C" void faber_map_picker_open(int is_odst, int mode, const char *label,
 +                                      void (*cb)(const void *), const void *ctx, size_t ctx_sz);
 +
  bool c_gui_screen_pregame_lobby_campaign::handle_list_item_chosen(
      const c_controller_input_message *message, long list, c_gui_list_item_widget *chosen, c_gui_data *data)
  {
-@@ -316,6 +320,33 @@ bool c_gui_screen_pregame_lobby_campaign::handle_list_item_chosen(
+@@ -316,6 +323,42 @@ bool c_gui_screen_pregame_lobby_campaign::handle_list_item_chosen(
                  e_campaign_id campaign_id = (e_campaign_id)k_campaign_intro_campaign_id;
                  e_map_id map_id = (e_map_id)k_campaign_intro_map_id; // ODST 0x8257e408 (Halo 3: 005_intro)
                  network_life_cycle_session_get_map(&campaign_id, &map_id);
@@ -9933,6 +10687,15 @@ index 09634de..0e18894 100644
 +                            ::user_interface_messaging_post(load);
 +                        }
 +                    };
++                    faber_map_picker_set_select_cb([](int mode, const char *basename, const void *) -> int {
++                        long cid = -1, mid = -1;
++                        if (!faber_levels_find_map_id_by_basename(mode, basename, &cid, &mid))
++                            return 0;
++                        if (!user_interface_squad_set_map((e_campaign_id)cid, (e_map_id)mid))
++                            return 0;
++                        network_squad_session_set_campaign_insertion_point(0);
++                        return 1;
++                    });
 +                    faber_map_picker_open(1, 0 /* campaign */, "CAMPAIGN", open_native, &ctx, sizeof(ctx));
 +                    handled = true;
 +                    break;
@@ -9940,7 +10703,7 @@ index 09634de..0e18894 100644
                  c_load_campaign_select_level_screen_message *load = (c_load_campaign_select_level_screen_message *)user_interface_malloc_tracked(
                      sizeof(c_load_campaign_select_level_screen_message), 0, 0);
                  if (load)
-@@ -658,6 +689,35 @@ bool c_gui_screen_pregame_lobby_survival::handle_list_item_chosen(
+@@ -658,6 +701,54 @@ bool c_gui_screen_pregame_lobby_survival::handle_list_item_chosen(
                  e_map_id map_id = (e_map_id)k_campaign_intro_map_id;
                  short insertion_point = (short)network_banhammer_find_cheaters_in_current_session(); // the insertion point
                  network_life_cycle_session_get_map(&campaign_id, &map_id);
@@ -9969,6 +10732,25 @@ index 09634de..0e18894 100644
 +                            ::user_interface_messaging_post(load);
 +                        }
 +                    };
++                    faber_map_picker_set_select_cb([](int mode, const char *basename, const void *) -> int {
++                        long cid = -1, mid = -1;
++                        if (!faber_levels_find_map_id_by_basename(mode, basename, &cid, &mid))
++                            return 0;
++                        if (!user_interface_squad_set_map((e_campaign_id)cid, (e_map_id)mid))
++                            return 0;
++                        short ins = 0;
++                        levels_insertion_datum info;
++                        if (levels_try_and_get_insertion((e_map_id)mid, &info)) {
++                            for (short i = 0; i < info.insertion_count; i++) {
++                                if (gui_survival_insertion_available(cid, mid, i)) {
++                                    ins = i;
++                                    break;
++                                }
++                            }
++                        }
++                        network_squad_session_set_campaign_insertion_point(ins);
++                        return 1;
++                    });
 +                    faber_map_picker_open(1, 2 /* firefight */, "FIREFIGHT", open_native, &ctx, sizeof(ctx));
 +                    handled = true;
 +                    break;
@@ -10336,6 +11118,175 @@ index 54ce173..6f9d426 100644
  static const s_arg_recording *pda_find_recording(long name)
  {
      const auto *ui = user_interface_shared_tag_globals_try_and_get();
+diff --git a/src/networkinglibxbox/life_cycle_handler_in_game.cpp b/src/networkinglibxbox/life_cycle_handler_in_game.cpp
+index b34041e..d237bac 100644
+--- a/src/networkinglibxbox/life_cycle_handler_in_game.cpp
++++ b/src/networkinglibxbox/life_cycle_handler_in_game.cpp
+@@ -539,7 +539,7 @@ extern "C" bool life_cycle_in_game_initialize_options_from_session(c_network_ses
+     }
+     if (valid && game_mode) {
+         if (campaign_options) {
+-            if (player_count > 4) valid = false;
++            if (player_count > k_odst_maximum_players) valid = false;
+         } else if (*game_mode != 4 && !game_variant) valid = false;
+     }
+     if (valid && matchmaking_options) {
+@@ -657,6 +657,7 @@ extern "C" bool life_cycle_in_game_initialize_options_from_session(c_network_ses
+             }
+             options.record_saved_film = saved_film_can_record(&options);
+             options.machine_options.valid_machine_mask = machines->valid_machine_mask;
++            static_assert(sizeof(options.machine_options.machines) >= sizeof(machines->machines), "options.machines too small");
+             memcpy(options.machine_options.machines, machines->machines, sizeof(machines->machines));
+             for (long index = 0; index < k_odst_maximum_players; ++index)
+                 options.players[index] = players[index];
+diff --git a/src/networkinglibxbox/network_configuration.cpp b/src/networkinglibxbox/network_configuration.cpp
+index d650b5a..19ea63d 100644
+--- a/src/networkinglibxbox/network_configuration.cpp
++++ b/src/networkinglibxbox/network_configuration.cpp
+@@ -1756,7 +1756,7 @@ void network_configuration_initialize_private(bool unused)
+     block->squad_pregame_qos_reply_bandwidth_limit = 0x4000;
+     block->group_qos_reply_bandwidth_limit = 0x10000;
+     block->group_in_game_qos_reply_bandwidth_bps = 0x4000;
+-    block->maximum_player_count = 4;
++    block->maximum_player_count = k_odst_maximum_players; /* port: 16P ODST co-op/Firefight (clamped to 4 in Pure mode) */
+     block->maximum_map_editor_player_count = 8;
+     block->machine_file_timeout_seconds = 900;
+     block->machine_file_refresh_seconds = 30;
+diff --git a/src/networkinglibxbox/network_session.cpp b/src/networkinglibxbox/network_session.cpp
+index 92ae978..a94a726 100644
+--- a/src/networkinglibxbox/network_session.cpp
++++ b/src/networkinglibxbox/network_session.cpp
+@@ -392,17 +392,19 @@ void c_network_session_membership::set_peer_properties(long peer_index, const s_
+         increment_update();
+     }
+ }
++extern "C" int port_odst_effective_max_players(void);
+ void c_network_session::set_default_session_parameters(void)
+ {
+     s_network_session_privacy_mode privacy_mode = {};
+     if (m_session_type == _network_session_type_squad && m_session_class == _network_session_class_xbox_live)
+         privacy_mode.privacy_mode = _network_game_privacy_friends_only;
++    const long cap = port_odst_effective_max_players();
+     (*(c_network_session_parameters *)m_session_parameters).clear();
+     (*(c_network_session_parameters *)m_session_parameters).set_initial_update_received();
+     (*(c_network_session_parameters *)m_session_parameters).m_parameters.session_mode.set(_network_session_mode_idle);
+-    // ODST 0x821fa2d0: 4 peers and 4 players (Halo 3: 16 and 16).
+-    (*(c_network_session_parameters *)m_session_parameters).m_parameters.session_size.set_max_peer_count(k_network_session_maximum_peers);
+-    (*(c_network_session_parameters *)m_session_parameters).m_parameters.session_size.set_max_player_count(k_network_session_maximum_players);
++    /* port: configurable 4/8/16-player ODST co-op & Firefight (forced to 4 in Xbox 360 Pure mode) */
++    (*(c_network_session_parameters *)m_session_parameters).m_parameters.session_size.set_max_peer_count(cap);
++    (*(c_network_session_parameters *)m_session_parameters).m_parameters.session_size.set_max_player_count(cap);
+     (*(c_network_session_parameters *)m_session_parameters).m_parameters.privacy_mode.set(&privacy_mode);
+     (*(c_network_session_parameters *)m_session_parameters).m_parameters.ui_game_mode.set(_gui_game_mode_none);
+ }
+@@ -805,7 +807,8 @@ static __forceinline const s_network_session_privacy_mode *network_session_limit
+ extern "C" long network_session_get_maximum_player_count(const c_network_session *session)
+ {
+     const c_network_session_parameters *settings = session->get_session_parameters();
+-    long maximum_player_count = k_network_session_maximum_players;
++    const long cap = port_odst_effective_max_players();
++    long maximum_player_count = cap;
+     if (settings->m_parameters.session_size.get_allowed())
+         maximum_player_count = settings->m_parameters.session_size.m_data.maximum_player_count;
+     if (settings->m_parameters.privacy_mode.m_flags & 1)
+@@ -814,10 +817,8 @@ extern "C" long network_session_get_maximum_player_count(const c_network_session
+         if (limit != 0 && maximum_player_count >= limit)
+             maximum_player_count = limit;
+     }
+-    // Port: a session size from Halo 3 data (a hopper, a 16-player party size choice) cannot exceed what the ODST
+-    // engine holds; retail cannot store more than 4 players in its membership (network_session_limits.h).
+-    if (maximum_player_count > k_network_session_maximum_players)
+-        maximum_player_count = k_network_session_maximum_players;
++    if (maximum_player_count > cap)
++        maximum_player_count = cap;
+     long player_count = session->get_session_membership()->m_current_membership.player_count;
+     if (player_count > maximum_player_count)
+         maximum_player_count = player_count;
+@@ -1053,11 +1054,12 @@ bool c_network_session::session_is_full(long peers, long players) const
+     bool result = false;
+     if (established()) {
+         const c_network_session_parameters *settings = get_session_parameters();
+-        long max_peer_count = k_network_session_maximum_peers;      // ODST 0x821fc264 (Halo 3: 16)
++        const long peer_cap = port_odst_effective_max_players();
++        long max_peer_count = peer_cap;
+         if (settings->m_parameters.session_size.get_allowed())
+             max_peer_count = settings->m_parameters.session_size.m_data.maximum_peer_count;
+-        if (max_peer_count > k_network_session_maximum_peers)        // port, see network_session_get_maximum_player_count
+-            max_peer_count = k_network_session_maximum_peers;
++        if (max_peer_count > peer_cap)
++            max_peer_count = peer_cap;
+         long max_player_count = network_session_get_maximum_player_count(this);
+         result = result || m_session_membership.m_current_membership.peer_count + peers > max_peer_count;
+         result = result || m_session_membership.m_current_membership.player_count + players > max_player_count;
+diff --git a/src/networkinglibxbox/network_session_interface.cpp b/src/networkinglibxbox/network_session_interface.cpp
+index 1c02944..0d58e40 100644
+--- a/src/networkinglibxbox/network_session_interface.cpp
++++ b/src/networkinglibxbox/network_session_interface.cpp
+@@ -285,7 +285,7 @@ struct s_network_session {
+   c_network_session_membership m_session_membership;
+   union {
+     s_session_membership parameters;
+-    __declspec(align(8)) char parameters_storage[0x63800];
++    __declspec(align(8)) char parameters_storage[0x68000];
+   };
+   e_network_session_state m_local_state;
+ #else
+@@ -672,9 +672,10 @@ extern "C" long network_squad_session_get_host_player_index(void)
+ }
+ 
+ // 0x3b0b28
++extern "C" int port_odst_effective_max_players(void);
+ long network_squad_session_get_maximum_player_count(void)
+ {
+-  long result = k_network_session_maximum_players;      // ODST 0x821de700: li r3, 4
++  long result = port_odst_effective_max_players();
+   s_network_session *session = 0;
+   if (network_session_try_get(&session))
+     result = network_session_get_maximum_player_count(session);
+@@ -688,7 +689,7 @@ bool network_squad_session_set_maximum_player_count(long maximum_player_count)
+     s_network_session *session = 0;
+     if (network_life_cycle_in_squad_session(&session)) {
+         if (maximum_player_count >= session->m_session_membership.m_current_membership.player_count &&
+-            maximum_player_count <= k_network_session_maximum_players) {
++            maximum_player_count <= port_odst_effective_max_players()) {
+             c_network_session_parameter_session_size *parameter = &network_session_interface_parameters(session)->session_size;
+             result = parameter->request_set_max_player_count(maximum_player_count);
+         }
+diff --git a/src/networkinglibxbox/network_session_parameters.cpp b/src/networkinglibxbox/network_session_parameters.cpp
+index 950619a..b08a538 100644
+--- a/src/networkinglibxbox/network_session_parameters.cpp
++++ b/src/networkinglibxbox/network_session_parameters.cpp
+@@ -1077,7 +1077,7 @@ void c_network_session_parameters::add_parameters_to_update(long peer_index, boo
+             (!high_priority_only || parameter->get_update_priority() == 1))
+         {
+             long parameter_size = parameter->get_update_size();
+-            if (size + parameter_size < 6144)
++            if (size + parameter_size < buffer_size)
+             {
+                 s_network_session_parameter_update *update = (s_network_session_parameter_update *)buffer;
+                 update->payload = buffer + sizeof(*update);
+diff --git a/src/networkinglibxbox/network_session_parameters_game.cpp b/src/networkinglibxbox/network_session_parameters_game.cpp
+index 43f74a5..aad86dc 100644
+--- a/src/networkinglibxbox/network_session_parameters_game.cpp
++++ b/src/networkinglibxbox/network_session_parameters_game.cpp
+@@ -279,7 +279,7 @@ void initial_participants_encode_function(c_bitstream *stream, const void *data,
+     const s_network_session_parameter_initial_participants *message = (const s_network_session_parameter_initial_participants *)data;
+     stream->write_bool("initial-participants-exist", message->valid);
+     if (message->valid) {
+-        stream->write_integer("machine-valid-mask", message->machine_options.valid_machine_mask, 4);
++        stream->write_integer("machine-valid-mask", message->machine_options.valid_machine_mask, NUMBEROF(message->machine_options.machines));
+         for (long machine_index = 0; machine_index < NUMBEROF(message->machine_options.machines); ++machine_index) {
+             if (message->machine_options.valid_machine_mask & (1 << machine_index))
+                 stream->write_raw_data("machine-identifier", message->machine_options.machines[machine_index].data, 48);
+@@ -621,7 +621,7 @@ bool initial_participants_decode_function(c_bitstream *stream, void *data, long
+     memset(message, 0, sizeof(*message));
+     message->valid = stream->read_bool("initial-participants-exist");
+     if (message->valid) {
+-        message->machine_options.valid_machine_mask = stream->read_integer("machine-valid-mask", 4);
++        message->machine_options.valid_machine_mask = stream->read_integer("machine-valid-mask", NUMBEROF(message->machine_options.machines));
+         for (long machine_index = 0; machine_index < NUMBEROF(message->machine_options.machines); ++machine_index) {
+             if (message->machine_options.valid_machine_mask & (1 << machine_index)) {
+                 read_machine_identifier(stream, &message->machine_options.machines[machine_index]);
 diff --git a/src/objectslibxbox/objects.cpp b/src/objectslibxbox/objects.cpp
 index 9fbfdb9..bd63d7d 100644
 --- a/src/objectslibxbox/objects.cpp
