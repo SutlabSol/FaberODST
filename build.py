@@ -58,7 +58,7 @@ def build_launcher(ver: str) -> None:
         "-o", str(exe),
         "-Wl,/SUBSYSTEM:WINDOWS",
         "-Wl,/ENTRY:mainCRTStartup",
-        "-luser32", "-lgdi32", "-lshell32", "-lole32", "-lwindowscodecs", "-luuid", "-lws2_32",
+        "-luser32", "-lgdi32", "-lshell32", "-lole32", "-lwindowscodecs", "-luuid", "-lws2_32", "-lwinhttp",
     ]
     print("Building:", " ".join(cmd))
     res = subprocess.run(cmd)

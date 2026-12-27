@@ -23,6 +23,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <winhttp.h>
 #include <wincodec.h>
 #include <shellapi.h>
 #include <stdio.h>
@@ -33,7 +34,8 @@
 #define APP_SLUG         "faberodst"
 #define APP_TITLE        "HALO 3: ODST"
 #define APP_SUBTITLE     "FaberODST - Native Halo 3: ODST PC Port (Vulkan)"
-#define APP_VERSION      "0.10.8"
+#define APP_VERSION      "0.10.9"
+#define APP_BLAM_TITLE_ID "4D530877"
 #define APP_ENGINE_NAME  "odst-native-vulkan"
 #define APP_ENGINE_EXE   "odst_probe.exe"
 #define APP_SHADER_PACK  "odst_shaders_performance.pack"
@@ -63,6 +65,7 @@ struct app_state
 	char saves_dir[640];
 	char relay_addr[160];
 	char api_url[256];
+	char blam_live_url[256];
 	int xbox_maps;
 	int mcc_maps;
 	int engine_exe_ready;
@@ -739,6 +742,12 @@ static int launch_real_engine(const char *exe_dir)
 	if (g_st.hubs_file[0])
 		SetEnvironmentVariableA("HALO_FABER_HUBS_FILE", g_st.hubs_file);
 	SetEnvironmentVariableA("HALO_FABER_API_URL", g_st.api_url[0] ? g_st.api_url : "https://halostats.cc");
+	if (!g_st.xbox360_mode && g_st.blam_live_url[0])
+	{
+		SetEnvironmentVariableA("HALO_FABER_BLAM_LIVE_URL", g_st.blam_live_url);
+		SetEnvironmentVariableA("ODST_BLAM_LIVE_URL", g_st.blam_live_url);
+		SetEnvironmentVariableA("HALO_BLAM_TITLE_ID", APP_BLAM_TITLE_ID);
+	}
 
 	memset(&sa, 0, sizeof(sa));
 	sa.nLength = sizeof(sa);
@@ -943,11 +952,146 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
+static int blam_http_get(const wchar_t *host, INTERNET_PORT port, int use_tls,
+	const wchar_t *path, unsigned char *out_buf, DWORD out_cap, DWORD *out_len, DWORD *out_status)
+{
+	HINTERNET h_sess = NULL, h_conn = NULL, h_req = NULL;
+	wchar_t headers[160];
+	DWORD flags = use_tls ? WINHTTP_FLAG_SECURE : 0;
+	DWORD status = 0, ssz = sizeof(status), total = 0, avail = 0;
+	DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+	int ok = 0;
+
+	if (out_len) *out_len = 0;
+	if (out_status) *out_status = 0;
+	swprintf(headers, 160, L"X-Blam-Title-Id: %hs\r\nX-Blam-Game-Id: %d\r\n", APP_BLAM_TITLE_ID, APP_GAME_ID);
+	h_sess = WinHttpOpen(L"FaberODST/" L"0.10.9", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+		WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+	if (!h_sess) return 0;
+	WinHttpSetTimeouts(h_sess, 4000, 4000, 4000, 4000);
+	h_conn = WinHttpConnect(h_sess, host, port, 0);
+	if (!h_conn) goto done;
+	h_req = WinHttpOpenRequest(h_conn, L"GET", path, NULL, WINHTTP_NO_REFERER,
+		WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+	if (!h_req) goto done;
+	WinHttpSetOption(h_req, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy));
+	if (!WinHttpSendRequest(h_req, headers, (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) goto done;
+	if (!WinHttpReceiveResponse(h_req, NULL)) goto done;
+	WinHttpQueryHeaders(h_req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+		WINHTTP_HEADER_NAME_BY_INDEX, &status, &ssz, WINHTTP_NO_HEADER_INDEX);
+	if (out_status) *out_status = status;
+	while (WinHttpQueryDataAvailable(h_req, &avail) && avail > 0)
+	{
+		DWORD read = 0;
+		DWORD take = avail;
+		if (total + take >= out_cap)
+		{
+			if (total + 1 >= out_cap) break;
+			take = out_cap - 1 - total;
+		}
+		if (!WinHttpReadData(h_req, out_buf + total, take, &read)) break;
+		total += read;
+		if (read == 0) break;
+	}
+	if (out_buf && out_cap > 0) out_buf[total] = '\0';
+	if (out_len) *out_len = total;
+	ok = (status == 200);
+done:
+	if (h_req) WinHttpCloseHandle(h_req);
+	if (h_conn) WinHttpCloseHandle(h_conn);
+	if (h_sess) WinHttpCloseHandle(h_sess);
+	return ok;
+}
+
+static int run_blam_live_probe(const char *raw_url)
+{
+	char url_copy[256], host_a[128] = "", base_path_a[128] = "";
+	const char *p, *slash, *colon;
+	int use_tls = 0, is_loop = 0;
+	INTERNET_PORT port = 80;
+	wchar_t w_host[128], w_health[192], w_ip[192], w_search[256];
+	unsigned char buf[32768];
+	DWORD len = 0, status = 0;
+	char ip_str[64] = "";
+
+	if (!raw_url || !raw_url[0])
+	{
+		fprintf(stdout, "{\"ok\":false,\"app\":\"%s\",\"error\":\"missing HALO_FABER_BLAM_LIVE_URL\"}\n", APP_DIR_NAME);
+		return 1;
+	}
+	snprintf(url_copy, sizeof(url_copy), "%s", raw_url);
+	if (strncmp(url_copy, "https://", 8) == 0) { use_tls = 1; port = 443; p = url_copy + 8; }
+	else if (strncmp(url_copy, "http://", 7) == 0) { use_tls = 0; port = 80; p = url_copy + 7; }
+	else
+	{
+		fprintf(stdout, "{\"ok\":false,\"app\":\"%s\",\"error\":\"invalid URL scheme\"}\n", APP_DIR_NAME);
+		return 1;
+	}
+	slash = strchr(p, '/');
+	if (slash)
+	{
+		size_t hlen = (size_t)(slash - p);
+		if (hlen >= sizeof(host_a)) hlen = sizeof(host_a) - 1;
+		memcpy(host_a, p, hlen); host_a[hlen] = '\0';
+		snprintf(base_path_a, sizeof(base_path_a), "%s", slash);
+		while (base_path_a[0] && base_path_a[strlen(base_path_a) - 1] == '/')
+			base_path_a[strlen(base_path_a) - 1] = '\0';
+	}
+	else
+	{
+		snprintf(host_a, sizeof(host_a), "%s", p);
+	}
+	colon = strrchr(host_a, ':');
+	if (colon && strchr(host_a, ']') == NULL)
+	{
+		port = (INTERNET_PORT)atoi(colon + 1);
+		((char *)colon)[0] = '\0';
+	}
+	is_loop = (strcmp(host_a, "127.0.0.1") == 0 || _stricmp(host_a, "localhost") == 0 || strcmp(host_a, "::1") == 0);
+	if (!host_a[0] || port == 0 || (!use_tls && !is_loop))
+	{
+		fprintf(stdout, "{\"ok\":false,\"app\":\"%s\",\"error\":\"insecure or invalid Blam Live URL\"}\n", APP_DIR_NAME);
+		return 1;
+	}
+	MultiByteToWideChar(CP_UTF8, 0, host_a, -1, w_host, 128);
+	swprintf(w_health, 192, L"%hs/health", base_path_a);
+	swprintf(w_ip, 192, L"%hs/ip", base_path_a);
+	swprintf(w_search, 256, L"%hs/api/session/search?transport=direct", base_path_a);
+
+	if (!blam_http_get(w_host, port, use_tls, w_health, buf, sizeof(buf), &len, &status))
+	{
+		fprintf(stdout, "{\"ok\":false,\"app\":\"%s\",\"error\":\"/health failed\",\"status\":%lu}\n", APP_DIR_NAME, (unsigned long)status);
+		return 1;
+	}
+	if (!blam_http_get(w_host, port, use_tls, w_ip, buf, sizeof(buf), &len, &status) || len == 0)
+	{
+		fprintf(stdout, "{\"ok\":false,\"app\":\"%s\",\"error\":\"/ip failed\",\"status\":%lu}\n", APP_DIR_NAME, (unsigned long)status);
+		return 1;
+	}
+	snprintf(ip_str, sizeof(ip_str), "%.*s", (int)(len < 63 ? len : 63), (const char *)buf);
+	while (ip_str[0] && (ip_str[strlen(ip_str) - 1] == '\r' || ip_str[strlen(ip_str) - 1] == '\n' || ip_str[strlen(ip_str) - 1] == ' '))
+		ip_str[strlen(ip_str) - 1] = '\0';
+
+	if (!blam_http_get(w_host, port, use_tls, w_search, buf, sizeof(buf), &len, &status) ||
+		len < 48 + 80 + 12 + 17 ||
+		memcmp(buf, "_blf", 4) != 0 ||
+		memcmp(buf + 128, "xssr", 4) != 0 ||
+		memcmp(buf + len - 17, "_eof", 4) != 0)
+	{
+		fprintf(stdout, "{\"ok\":false,\"app\":\"%s\",\"error\":\"/api/session/search BLF check failed\",\"status\":%lu,\"bytes\":%lu}\n",
+			APP_DIR_NAME, (unsigned long)status, (unsigned long)len);
+		return 1;
+	}
+	fprintf(stdout, "{\"ok\":true,\"app\":\"%s\",\"title_id\":\"%s\",\"ip\":\"%s\",\"search_blf_bytes\":%lu}\n",
+		APP_DIR_NAME, APP_BLAM_TITLE_ID, ip_str, (unsigned long)len);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	DWORD parent_pid = 0;
 	int check_gate = 0, smoke_test = 0, no_exec = 0, i;
-	int cli_xbox360 = 0;
+	int cli_xbox360 = 0, blam_probe = 0;
 	char cli_x360_res[16] = "";
 	int gate_ok;
 	char exe_dir[640], xbox_maps_dir[700];
@@ -967,6 +1111,7 @@ int main(int argc, char **argv)
 	{
 		if (strcmp(argv[i], "--check-gate") == 0) check_gate = 1;
 		else if (strcmp(argv[i], "--smoke-test") == 0) smoke_test = 1;
+		else if (strcmp(argv[i], "--blam-live-probe") == 0) blam_probe = 1;
 		else if (strcmp(argv[i], "--no-exec") == 0) no_exec = 1;
 		else if (strcmp(argv[i], "--xbox360") == 0) cli_xbox360 = 1;
 		else if (strncmp(argv[i], "--x360-res=", 11) == 0)
@@ -979,7 +1124,7 @@ int main(int argc, char **argv)
 	gate_ok = check_suite_launch_gate(&parent_pid);
 	if (!gate_ok)
 	{
-		if (check_gate || smoke_test)
+		if (check_gate || smoke_test || blam_probe)
 		{
 			fprintf(stderr, "GATE_BLOCKED: %s must be launched via FaberOnline.exe\n", APP_DIR_NAME);
 			return 78;
@@ -991,6 +1136,12 @@ int main(int argc, char **argv)
 	{
 		printf("GATE_OK app=%s parent_pid=%lu game_id=%d version=%s\n", APP_DIR_NAME, (unsigned long)parent_pid, APP_GAME_ID, APP_VERSION);
 		return 0;
+	}
+	if (blam_probe)
+	{
+		char url_env[256];
+		env_get("HALO_FABER_BLAM_LIVE_URL", url_env, sizeof(url_env));
+		return run_blam_live_probe(url_env);
 	}
 
 	memset(&g_st, 0, sizeof(g_st));
@@ -1010,6 +1161,7 @@ int main(int argc, char **argv)
 	env_get("HALO_FABER_MCC_DIR", g_st.mcc_dir, sizeof(g_st.mcc_dir));
 	env_get("HALO_FABER_RELAY_ADDR", g_st.relay_addr, sizeof(g_st.relay_addr));
 	env_get("HALO_FABER_API_URL", g_st.api_url, sizeof(g_st.api_url));
+	env_get("HALO_FABER_BLAM_LIVE_URL", g_st.blam_live_url, sizeof(g_st.blam_live_url));
 	load_faber_bridge_env();
 	snprintf(g_st.cgnat_status, sizeof(g_st.cgnat_status),
 		"Ready (relay=%s). Click TEST CGNAT / RELAY to probe.", g_st.relay_addr[0] ? g_st.relay_addr : "127.0.0.1:47800");
@@ -1023,7 +1175,7 @@ int main(int argc, char **argv)
 
 	if (smoke_test)
 	{
-		printf("{\"ok\":true,\"app\":\"%s\",\"slug\":\"%s\",\"version\":\"%s\",\"engine\":\"%s\",\"game_id\":%d,\"parent_pid\":%lu,\"banner_loaded\":%s,\"banner_w\":%d,\"banner_h\":%d,\"source\":\"%s\",\"engine_exe_ready\":%s,\"shader_pack_ready\":%s,\"xenos_pack_ready\":%s,\"xbox360_mode\":%s,\"x360_res\":\"%s\",\"lite64_ready\":%s,\"xbox_xex_ready\":%s,\"xbox_maps\":%d,\"mcc_maps\":%d,\"gamertag\":\"%s\",\"identity_linked\":%s}\n",
+		printf("{\"ok\":true,\"app\":\"%s\",\"slug\":\"%s\",\"version\":\"%s\",\"engine\":\"%s\",\"game_id\":%d,\"parent_pid\":%lu,\"banner_loaded\":%s,\"banner_w\":%d,\"banner_h\":%d,\"source\":\"%s\",\"engine_exe_ready\":%s,\"shader_pack_ready\":%s,\"xenos_pack_ready\":%s,\"xbox360_mode\":%s,\"x360_res\":\"%s\",\"lite64_ready\":%s,\"xbox_xex_ready\":%s,\"xbox_maps\":%d,\"mcc_maps\":%d,\"gamertag\":\"%s\",\"identity_linked\":%s,\"blam_live_configured\":%s}\n",
 			APP_DIR_NAME, APP_SLUG, APP_VERSION, APP_ENGINE_NAME, APP_GAME_ID, (unsigned long)parent_pid,
 			g_st.banner_bmp ? "true" : "false", g_st.banner_w, g_st.banner_h,
 			g_st.content_source[0] ? g_st.content_source : "none",
@@ -1036,7 +1188,8 @@ int main(int argc, char **argv)
 			g_st.xbox_xex_ready ? "true" : "false",
 			g_st.xbox_maps, g_st.mcc_maps,
 			g_st.faber_gamertag,
-			(g_st.player_id[0] && g_st.xuid_hex[0]) ? "true" : "false");
+			(g_st.player_id[0] && g_st.xuid_hex[0]) ? "true" : "false",
+			g_st.blam_live_url[0] ? "true" : "false");
 		if (g_st.banner_bmp) DeleteObject(g_st.banner_bmp);
 		if (g_st.com_ok) CoUninitialize();
 		return 0;
