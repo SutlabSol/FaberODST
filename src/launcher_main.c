@@ -34,7 +34,7 @@
 #define APP_SLUG         "faberodst"
 #define APP_TITLE        "HALO 3: ODST"
 #define APP_SUBTITLE     "FaberODST - Native Halo 3: ODST PC Port (Vulkan)"
-#define APP_VERSION      "0.10.9"
+#define APP_VERSION      "0.10.10"
 #define APP_BLAM_TITLE_ID "4D530877"
 #define APP_ENGINE_NAME  "odst-native-vulkan"
 #define APP_ENGINE_EXE   "odst_probe.exe"
@@ -118,7 +118,8 @@ static int check_suite_launch_gate(DWORD *out_pid)
 	if (out_pid) *out_pid = 0;
 	if (!env_get("HALO_EXTERNAL_LAUNCHPAD", lp, sizeof(lp)) || strcmp(lp, "1") != 0)
 		return 0;
-	if (!env_get("HALO_FABERLIVE_OVERLAY_PID", pid_s, sizeof(pid_s)))
+	if (!env_get("HALO_SUITE_LAUNCH_PID", pid_s, sizeof(pid_s)) &&
+		!env_get("HALO_FABERLIVE_OVERLAY_PID", pid_s, sizeof(pid_s)))
 		return 0;
 	pid = (DWORD)strtoul(pid_s, NULL, 10);
 	if (pid == 0)
